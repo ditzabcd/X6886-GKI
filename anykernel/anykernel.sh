@@ -33,6 +33,9 @@ PATCH_VBMETA_FLAG=auto;
 
 dump_boot;
 
+# Kernel WAJIB LZ4-legacy (Image.lz4, magic 02 21 4c 18) seperti stock boot_b.
+# Image mentah 41 MB gagal di-dekompres LK -> bootloop (terbukti 19-20 Des).
+#
 # CMDLINE DIBIARKAN DEFAULT. Percobaan 19 Des: patch_cmdline
 # (`mitigations=off quiet loglevel=0`) membuat device bootloop setelah ZIP AK3
 # di-flash. Image tanpa patch cmdline boot normal (boot_b_voltaz_wifi_named.img).

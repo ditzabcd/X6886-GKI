@@ -40,6 +40,12 @@ grep -qE '^CONFIG_VOIDZMOUNT=y' "$WS/$FRAGMENT" \
   || fail "$FRAGMENT kehilangan CONFIG_VOIDZMOUNT=y"
 ok "guard WiFi/hotspot + VoidZMount ada"
 
+# 4b. patch_cmdline dilarang: pernah bikin bootloop di X6886 (19 Des).
+if grep -qE '^\s*patch_cmdline' "$WS/anykernel/anykernel.sh"; then
+  fail "anykernel.sh memakai patch_cmdline -> pernah bootloop di X6886, hapus"
+fi
+ok "anykernel.sh tanpa patch_cmdline"
+
 # 5. source cache (kalau ada) harus konsisten
 if [ -f "$SRC/common/Makefile" ]; then
   sub=$(awk '/^SUBLEVEL = /{print $3}' "$SRC/common/Makefile")

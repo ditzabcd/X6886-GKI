@@ -33,8 +33,9 @@ CONFIG_MODULE_SIG_PROTECT_LIST=""
 # gki_defconfig -> "actual '', expected '63'". Jadi KFENCE tetap =y.
 
 # Akuntansi schedstat di update_curr() (hot path scheduler).
-# 0 modul vendor mereferensikan symbol schedstat.
-# CONFIG_SCHEDSTATS is not set
+# DITOLAK KMI strict: tracepoint sched_stat_* masuk daftar KMI ->
+# "Symbols missing from the ksymtab: __traceiter_sched_stat_{blocked,iowait,sleep,wait}".
+# Jadi CONFIG_SCHEDSTATS tetap =y.
 
 # --- Debug print dikurangi ----------------------------------------------
 # PM_DEBUG juga ditolak: CONFIG_PM_ADVANCED_DEBUG dipatok gki_defconfig.

@@ -20,11 +20,11 @@ on:
         default: "none"
         options: ["none", "default"]
       fragment:
+        description: "Fragment config (aggressive ditolak KMI, jangan dipakai)"
         type: choice
         default: "config/lightweight.fragment"
         options:
           - config/lightweight.fragment
-          - config/aggressive.fragment
       drag_source:
         description: "Ambil source kernel dari cache bila ada (lebih cepat)"
         type: boolean
@@ -36,6 +36,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-gki-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -46,6 +50,7 @@ jobs:
       LTO: ${{ inputs.lto }}
       DEBUG_INFO: ${{ inputs.debug_info }}
       FRAGMENT: ${{ inputs.fragment }}
+      NAME: Voltaz-STABLE-Low
     steps:
       - uses: actions/checkout@v4
 
@@ -62,13 +67,24 @@ jobs:
 
       - name: Dependensi
         run: |
+          set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq bc bison build-essential cpio curl flex git libelf-dev libssl-dev rsync unzip zip zstd python3 lld
+          sudo apt-get install -y -qq bc bison build-essential cpio curl flex git \
+            libelf-dev libssl-dev rsync unzip zip zstd python3 lld
           mkdir -p "$HOME/bin"
           curl -sL https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo"
           chmod +x "$HOME/bin/repo"
           echo "$HOME/bin" >> "$GITHUB_PATH"
           df -h /
+
+      # Gagal cepat: struktur project, alat, disk, guard WiFi, tanpa cloud storage.
+      - name: Preflight
+        env:
+          START_TS: ${{ github.run_id }}
+        run: |
+          t0=$(date +%s)
+          bash scripts/preflight.sh
+          echo "PREFLIGHT_SEC=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
 
       - name: Restore cache source kernel
         if: ${{ inputs.drag_source }}
@@ -78,17 +94,34 @@ jobs:
           key: acksrc-${{ inputs.ack_ref }}-v1
           restore-keys: acksrc-${{ inputs.ack_ref }}-
 
-      - name: Restore cache disk bazel
+      # Cache compiler = bazel disk cache (content-addressed). ccache tidak
+      # dipakai: kleaf membangun di sandbox bazel yang hermetik, ccache tak
+      # bisa diinterpose tanpa mematikan hermeticity.
+      - name: Restore cache compiler (bazel disk cache)
         uses: actions/cache/restore@v4
         with:
           path: ~/.bazel_disk_cache
-          key: bazeldc-${{ inputs.ack_ref }}-${{ inputs.fragment }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.sha }}
+          key: bazeldc-${{ inputs.ack_ref }}-${{ hashFiles(inputs.fragment) }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ hashFiles('scripts/**','anykernel/**','VoidZMount/src/**') }}
           restore-keys: |
-            bazeldc-${{ inputs.ack_ref }}-${{ inputs.fragment }}-${{ inputs.lto }}-
+            bazeldc-${{ inputs.ack_ref }}-${{ inputs.lto }}-
             bazeldc-${{ inputs.ack_ref }}-
 
-      - name: Build kernel + AnyKernel3
-        run: bash scripts/build.sh
+      - name: Ukuran cache compiler sebelum build
+        run: du -sh ~/.bazel_disk_cache 2>/dev/null || echo "cache kosong"
+
+      - name: Compile kernel
+        id: compile
+        run: |
+          t0=$(date +%s)
+          bash scripts/build.sh
+          echo "COMPILE_SEC=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+
+      - name: Package AnyKernel3
+        id: package
+        run: |
+          t0=$(date +%s)
+          bash scripts/package.sh
+          echo "PACKAGE_SEC=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
 
       - name: Bersihkan artefak sebelum simpan cache
         if: always()
@@ -102,18 +135,40 @@ jobs:
           path: kernel-src
           key: acksrc-${{ inputs.ack_ref }}-v1
 
-      - name: Simpan cache disk bazel
+      - name: Simpan cache compiler (bazel disk cache)
         if: always()
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: ~/.bazel_disk_cache
-          key: bazeldc-${{ inputs.ack_ref }}-${{ inputs.fragment }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.run_id }}
+          key: bazeldc-${{ inputs.ack_ref }}-${{ hashFiles(inputs.fragment) }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ hashFiles('scripts/**','anykernel/**','VoidZMount/src/**') }}
+
+      - name: Ringkasan build
+        if: always()
+        run: |
+          {
+            echo "## Voltaz-STABLE-Low"
+            echo ""
+            echo "| item | nilai |"
+            echo "| --- | --- |"
+            echo "| ACK | \`$ACK_REF\` (sublevel $EXPECT_SUB) |"
+            echo "| lto / debug_info | \`$LTO\` / \`$DEBUG_INFO\` |"
+            echo "| fragment | \`$FRAGMENT\` |"
+            echo "| preflight | ${PREFLIGHT_SEC:-?}s |"
+            echo "| compile | ${COMPILE_SEC:-?}s |"
+            echo "| packaging | ${PACKAGE_SEC:-?}s |"
+            echo "| Image | ${IMG_SIZE:-?} B |"
+            echo "| ZIP | ${ZIP_SIZE:-?} B |"
+            echo "| cache compiler | $(du -sh ~/.bazel_disk_cache 2>/dev/null | cut -f1 || echo n/a) |"
+            echo ""
+            for f in out/*.sha256; do [ -f "$f" ] && { echo '```'; cat "$f"; echo '```'; }; done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload artifact
+        if: ${{ steps.package.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Voltaz-Stable-VNL
+          name: Voltaz-STABLE-Low
           path: |
             out/*.zip
             out/*.sha256
@@ -123,11 +178,11 @@ jobs:
           retention-days: 30
 
       - name: Release
-        if: ${{ inputs.create_release }}
+        if: ${{ inputs.create_release && steps.package.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="build-$(date -u +%Y%m%d-%H%M%S)"
           gh release create "$TAG" out/*.zip out/*.sha256 \
-            --repo "$GITHUB_REPOSITORY" --title "$TAG" \
+            --repo "$GITHUB_REPOSITORY" --title "Voltaz-STABLE-Low $TAG" \
             --notes "ACK: $ACK_REF | sublevel: $EXPECT_SUB | lto: $LTO | debug_info: $DEBUG_INFO | fragment: $FRAGMENT"

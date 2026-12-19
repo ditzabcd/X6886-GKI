@@ -11,7 +11,6 @@ DEBUG_INFO="${DEBUG_INFO:-none}"
 FRAGMENT="${FRAGMENT:-config/lightweight.fragment}"
 SRC="$WS/kernel-src"
 OUT="$WS/out"
-NAME="${NAME:-Voltaz-Stable-VNL}"
 DISK_CACHE="$HOME/.bazel_disk_cache"
 
 step() { printf '\n== %s\n' "$*"; }
@@ -56,23 +55,40 @@ else:
 PY
 grep -n 'x6886.fragment' common/BUILD.bazel
 
-step "bazel build //common:kernel_aarch64"
+step "bazel build //common:kernel_aarch64 (lto=$LTO debug_info=$DEBUG_INFO)"
 IMG_REL="bazel-bin/common/kernel_aarch64/Image"
+# kleaf menolak --debug_info=<nilai> individual; hanya bentuk --debug_info (default).
+DBG=""
+[ "$DEBUG_INFO" != "none" ] && DBG="--debug_info=$DEBUG_INFO"
 ok=0
+LOG="$OUT/bazel.log"
 for flags in \
-  "--config=fast --lto=$LTO --debug_info=$DEBUG_INFO --disk_cache=$DISK_CACHE" \
-  "--config=fast --lto=$LTO --debug_info=$DEBUG_INFO" \
+  "--config=fast --lto=$LTO $DBG --disk_cache=$DISK_CACHE" \
+  "--config=fast --lto=$LTO $DBG" \
   "--config=fast --lto=$LTO" \
   "--config=fast"
 do
   echo "--> tools/bazel build $flags //common:kernel_aarch64"
+  t0=$SECONDS
   # shellcheck disable=SC2086
-  if tools/bazel build $flags //common:kernel_aarch64 && [ -f "$IMG_REL" ]; then
+  if tools/bazel build $flags //common:kernel_aarch64 2>&1 | tee "$LOG"; then rc=0; else rc=$?; fi
+  if [ "$rc" = 0 ] && [ -f "$IMG_REL" ]; then
     ok=1
-    echo "[ok] $flags"
+    echo "[ok] $flags ($((SECONDS-t0))s)"
     break
   fi
-  echo "!! gagal/Image kosong: $flags"
+  echo "!! gagal/Image kosong: $flags ($((SECONDS-t0))s)"
+  # Kegagalan config/KMI tidak akan sembuh dengan flag lain -> berhenti, jangan buang waktu.
+  if grep -q 'Symbols missing from the ksymtab' "$LOG"; then
+    echo "FATAL(KMI): fragment menghapus symbol yang masuk KMI list:"
+    sed -n '/Symbols missing from the ksymtab/,+20p' "$LOG"
+    exit 1
+  fi
+  if grep -qE "actual '[^']*', expected" "$LOG"; then
+    echo "FATAL(CONFIG): fragment bentrok dengan gki_defconfig:"
+    grep -E "actual '[^']*', expected" "$LOG" | head -20
+    exit 1
+  fi
 done
 [ "$ok" = 1 ] || { echo "FATAL: semua kombinasi build gagal"; exit 1; }
 
@@ -93,13 +109,6 @@ step "nama kernel: ${KERNEL_NAME:-Voltaz-STABLE-Low-4k}"
 python3 "$WS/scripts/rename_kernel.py" "$OUT/Image" "${KERNEL_NAME:-Voltaz-STABLE-Low-4k}"
 
 ( cd "$OUT" && sha256sum Image | tee Image.sha256 )
-
-step "paket AnyKernel3"
-git clone -q --depth=1 https://github.com/osm0sis/AnyKernel3 "$WS/ak3"
-cp "$OUT/Image" "$WS/ak3/Image"
-cp "$WS/anykernel/anykernel.sh" "$WS/ak3/anykernel.sh"
-ZIP="$OUT/$NAME-6.12.$SUB-android16-6.12.zip"
-( cd "$WS/ak3" && rm -rf .git && zip -r9 -q "$ZIP" ./* -x '*.git*' )
-( cd "$OUT" && sha256sum "$(basename "$ZIP")" | tee "$(basename "$ZIP").sha256" )
 ls -l "$OUT"
-echo "ZIP=$ZIP" >> "${GITHUB_ENV:-/dev/null}"
+echo "IMG_SIZE=$(stat -c%s "$OUT/Image")" >> "${GITHUB_ENV:-/dev/null}"
+step "selesai: Image + System.map siap (packaging oleh scripts/package.sh)"

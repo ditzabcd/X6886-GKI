@@ -25,6 +25,10 @@ on:
         options:
           - config/lightweight.fragment
           - config/aggressive.fragment
+      drag_source:
+        description: "Ambil source kernel dari cache bila ada (lebih cepat)"
+        type: boolean
+        default: true
       create_release:
         type: boolean
         default: true
@@ -48,7 +52,7 @@ jobs:
       - name: Bebaskan disk runner
         uses: jlumbroso/free-disk-space@main
         with:
-          tool-cache: true
+          preinstalled-runtimes: true
           android: true
           dotnet: true
           haskell: true
@@ -59,12 +63,29 @@ jobs:
       - name: Dependensi
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq bc bison build-essential ccache cpio curl flex git libelf-dev libssl-dev rsync unzip zip zstd python3 lld
+          sudo apt-get install -y -qq bc bison build-essential cpio curl flex git libelf-dev libssl-dev rsync unzip zip zstd python3 lld
           mkdir -p "$HOME/bin"
           curl -sL https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo"
           chmod +x "$HOME/bin/repo"
           echo "$HOME/bin" >> "$GITHUB_PATH"
           df -h /
+
+      - name: Cache source kernel (repo sync)
+        if: ${{ inputs.drag_source }}
+        uses: actions/cache@v4
+        with:
+          path: kernel-src
+          key: acksrc-${{ inputs.ack_ref }}-v1
+          restore-keys: acksrc-${{ inputs.ack_ref }}-
+
+      - name: Cache disk bazel
+        uses: actions/cache@v4
+        with:
+          path: ~/.bazel_disk_cache
+          key: bazeldc-${{ inputs.ack_ref }}-${{ inputs.fragment }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.sha }}
+          restore-keys: |
+            bazeldc-${{ inputs.ack_ref }}-${{ inputs.fragment }}-${{ inputs.lto }}-
+            bazeldc-${{ inputs.ack_ref }}-
 
       - name: Build kernel + AnyKernel3
         run: bash scripts/build.sh
@@ -76,8 +97,8 @@ jobs:
           path: |
             out/*.zip
             out/*.sha256
-            out/dist/Image
-            out/dist/System.map
+            out/Image
+            out/System.map
           if-no-files-found: error
           retention-days: 30
 

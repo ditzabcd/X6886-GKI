@@ -12,8 +12,8 @@ Build GKI `android16-6.12` (ACK) untuk Infinix X6886 (MT6789), XOS 16
 | `scripts/build.sh` | langkah build (dipanggil workflow) |
 | `scripts/integrate-voidzmount.sh` | salin `VoidZMount/src` ke `common/fs/voidzmount` + daftar di `fs/Makefile` & `fs/Kconfig` (setara `setup.sh --local`) |
 | `VoidZMount/src/` | source driver verbatim, pin commit `dab7642` (`voidzmount.c` sha256 `c40e3d01f9dee1d863119cdce7b527d378485e35902421c00b07caae214377c5`) |
-| `config/lightweight.fragment` | v1: `CONFIG_VOIDZMOUNT=y`, mati `DEBUG_INFO*`, `SLUB_DEBUG`, `DYNAMIC_DEBUG`, `DEBUG_LIST` |
-| `config/aggressive.fragment` | v2 (setelah v1 terbukti boot): tambah mati tracing stack |
+| `config/lightweight.fragment` | v1: `CONFIG_VOIDZMOUNT=y` + mati `SLUB_DEBUG`; `DEBUG_INFO*` mati lewat flag `--debug_info=none`. Dipasang via `pre_defconfig_fragments` (`common/arch/arm64/configs/x6886.fragment`), `gki_defconfig` tidak disentuh |
+| `config/aggressive.fragment` | v2 (setelah v1 terbukti boot): tambah mati `DYNAMIC_DEBUG`, `DEBUG_LIST`, tracing stack |
 | `anykernel/anykernel.sh` | AnyKernel3: `BLOCK=boot`, `SLOT_SELECT=auto`, devicecheck `Infinix-X6886`, tidak menyentuh ramdisk/vendor_boot |
 
 ## Kenapa begini
@@ -37,6 +37,16 @@ boot sedikit lebih cepat, panas hampir tidak berubah (panas utama dari
 governor/thermal vendor + beban app, bukan printk).
 
 ## Build
+
+Catatan teknis: fragment masuk lewat `pre_defconfig_fragments` di
+`common/BUILD.bazel` target `kernel_aarch64` (bukan menempel ke `gki_defconfig`,
+karena kleaf menolak lewat cek `savedefconfig does not match`). Target
+`//common:kernel_aarch64` (bukan `_dist`, lebih cepat), Image dari
+`bazel-bin/common/kernel_aarch64/Image`.
+
+Cache: `actions/cache` menyimpan `kernel-src` (repo sync ~12 menit dilewati) dan
+`~/.bazel_disk_cache` (`--disk_cache`, hit parsial antar run via `restore-keys`).
+Kuota cache repo 10 GB; kalau lewat, GitHub cuma memberi peringatan.
 
 Actions → `build-gki` → Run workflow. Default: `common-android16-6.12-2025-12`,
 sublevel `58`, `lto=thin`, `debug_info=none`, `config/lightweight.fragment`.

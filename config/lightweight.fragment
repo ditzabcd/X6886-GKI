@@ -1,32 +1,43 @@
-# X6886-GKI :: v1 (baseline ringan, risiko boot minimal)
-# Dipasang via pre_defconfig_fragments -> common/arch/arm64/configs/x6886.fragment
-# gki_defconfig TIDAK disentuh (kleaf menolak lewat cek savedefconfig).
+# X6886-GKI :: v2 — Voltaz-STABLE-Low
+# Dipasang lewat `pre_defconfig_fragments` (gki_defconfig tidak disentuh).
 #
-# Sejarah: percobaan `# CONFIG_SLUB_DEBUG is not set` GAGAL di
-# cek `kmi_symbol_list_strict_mode` -> "Symbols missing from the ksymtab:
-# get_each_kmemcache_object, get_slabinfo, get_track".
-# Jadi SLUB_DEBUG wajib =y supaya KMI android16-6.12 utuh.
-# Semua opsi debug lain juga dipertahankan karena masuk daftar KMI / dipakai
-# modul vendor /vendor/lib/modules dan KernelSU Next LKM.
-# Penghematan utama di build ini: --debug_info=none, --lto=none.
+# Audit read-only: docs/2026-12-19-audit-voltaz-stable-low.md
+# Batas keras: symbol yang dipakai 186 modul vendor (/vendor_dlkm, /vendor/lib/modules)
+# atau KernelSU Next LKM tidak boleh hilang. Kalau hilang -> modul gagal load
+# ("Unknown symbol") atau cek `kmi_symbol_list_strict_mode` gagal di build.
+#
+# Sudah diuji GAGAL: `# CONFIG_SLUB_DEBUG is not set` (KMI strict kehilangan
+# get_each_kmemcache_object, get_slabinfo, get_track). SLUB_DEBUG wajib =y.
+# Juga tidak boleh: DEBUG_FS (debugfs_* dipakai modul), FTRACE/BPF/PERF_EVENTS
+# (trace_*, bpf_*, perf_* dipakai modul), SCHED_DEBUG (sched_feat_keys dipakai
+# modul MTK), KPROBES/KALLSYMS (KernelSU Next), MEMCG/PSI (Android lmkd/cgroup).
 
-# --- FIX WiFi/hotspot (Voltaz-Stable-VNL, 19 Des 2026) -----------------
-# Bukti device: kernel Voltaz mencatat
-#   "rfkill: exports protected symbol rfkill_alloc"  -> insmod rfkill.ko = EACCES
-# sehingga rantai rfkill -> cfg80211 -> mac80211 -> wlan_drv gagal load
-# (wmt_drv/BT/GPS tetap hidup). Stock boot_b memuat modul yang sama persis.
-#
-# Kernel stock dan Voltaz sama-sama: CONFIG_MODULE_SIG_PROTECT=y,
-# CONFIG_SYSTEM_TRUSTED_KEYS="", CONFIG_MODULE_SIG_FORCE tidak di-set.
-# Artinya sig_ok selalu false; bedanya: protected_symbol_exports di ACK
-# common-android16-6.12-2025-12 sudah memuat rfkill_alloc, list stock (build
-# OEM, ACK lebih lama) belum. verify_exported_symbols() -> -EACCES.
-#
-# MODULE_SIG_FORCE sudah off, jadi mematikan cek ini tidak mengubah apa pun
-# selain menghapus penolakan modul vendor tak terverifikasi (device unlocked,
-# vbmeta permissive/TWRP). Tidak ada exported symbol yang hilang -> KMI aman.
-# MODULE_SIG_PROTECT = def_bool y bila LIST != "", jadi yang dikosongkan
-# adalah LIST-nya (mengosongkan PROTECT saja tidak berpengaruh).
+# --- FIX WiFi/hotspot (WAJIB, jangan dihapus) -----------------------------
+# Tanpa ini kernel menolak modul vendor yang meng-export symbol protected:
+#   rfkill: exports protected symbol rfkill_alloc -> EACCES
+#   rantai rfkill -> cfg80211 -> mac80211 -> wlan_drv_gen4m_6789 mati.
+# MODULE_SIG_PROTECT adalah `def_bool y` yang bergantung pada LIST != "",
+# jadi yang dikosongkan adalah LIST-nya.
+# Terbukti di HP: setelah ini WiFi connect (SSID DIOR BUAH 4G) + hotspot jalan.
 CONFIG_MODULE_SIG_PROTECT_LIST=""
 
+# --- Efisiensi CPU/memori ------------------------------------------------
+# Zeroing tiap alokasi page/slab di hot path (alloc/free). Mematikan ini
+# menghapus memset+static-branch di setiap alokasi -> panas & baterai lebih
+# baik. Trade-off: data lama di memori bisa terbaca ulang (info leak lokal).
+# Tidak ada symbol yang hilang; tidak dipakai modul mana pun.
+# CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set
+
+# KFENCE = sampling allocator debug, menambah hook di alloc/free.
+# CONFIG_KFENCE is not set
+
+# Akuntansi schedstat di update_curr() (hot path scheduler).
+# 0 modul vendor mereferensikan symbol schedstat.
+# CONFIG_SCHEDSTATS is not set
+
+# --- Debug print dikurangi ----------------------------------------------
+# PM_DEBUG hanya menambah file debugfs PM; tidak dipakai modul.
+# CONFIG_PM_DEBUG is not set
+
+# --- Wajib tetap ---------------------------------------------------------
 CONFIG_VOIDZMOUNT=y

@@ -3,7 +3,7 @@
 ## osm0sis @ xda-developers
 
 properties() { '
-kernel.string=Voltaz-Stable-VNL (X6886, android16-6.12)
+kernel.string=Voltaz-STABLE-Low (X6886, android16-6.12)
 do.devicecheck=1
 do.modules=0
 do.systemless=0
@@ -32,4 +32,11 @@ PATCH_VBMETA_FLAG=auto;
 . tools/ak3-core.sh;
 
 dump_boot;
+
+# Argumen boot: mitigasi spekulatif off (panas/performa) + log kernel senyap.
+# Hanya cmdline; ramdisk (KernelSU Next) tidak disentuh.
+patch_cmdline mitigations mitigations=off;
+patch_cmdline quiet quiet;
+patch_cmdline loglevel loglevel=0;
+
 write_boot;

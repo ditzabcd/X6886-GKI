@@ -88,6 +88,10 @@ print("Image OK, size =", len(b))
 PY
 cp "$IMG" "$OUT/Image"
 cp "${IMG%/Image}/System.map" "$OUT/System.map" 2>/dev/null || true
+
+step "nama kernel: ${KERNEL_NAME:-Voltaz-STABLE-Low-4k}"
+python3 "$WS/scripts/rename_kernel.py" "$OUT/Image" "${KERNEL_NAME:-Voltaz-STABLE-Low-4k}"
+
 ( cd "$OUT" && sha256sum Image | tee Image.sha256 )
 
 step "paket AnyKernel3"

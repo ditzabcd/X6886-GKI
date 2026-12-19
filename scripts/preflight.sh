@@ -34,8 +34,13 @@ case "$DEBUG_INFO" in none|default) ;; *) fail "debug_info tidak valid: $DEBUG_I
 ok "lto=$LTO debug_info=$DEBUG_INFO"
 
 # 4. guard WiFi + hotspot (tidak boleh hilang dari fragment)
-grep -qE '^CONFIG_MODULE_SIG_PROTECT_LIST=""' "$WS/$FRAGMENT" \
-  || fail "$FRAGMENT kehilangan CONFIG_MODULE_SIG_PROTECT_LIST=\"\" -> WiFi/hotspot mati (rfkill EACCES)"
+# Config kernel harus STOCK: mengubah MODULE_SIG_PROTECT_LIST lewat config
+# menghasilkan kernel yang gagal boot di HP (20 Des). Fix WiFi lewat biner.
+if grep -qE '^CONFIG_MODULE_SIG_PROTECT_LIST' "$WS/$FRAGMENT"; then
+  fail "$FRAGMENT mengubah MODULE_SIG_PROTECT_LIST lewat config -> kernel gagal boot; fix WiFi lewat scripts/patch_protected.py"
+fi
+grep -q 'scripts/patch_protected.py' "$WS/scripts/build.sh" \
+  || fail "scripts/build.sh tidak memanggil patch_protected.py -> WiFi/hotspot mati (rfkill EACCES)"
 grep -qE '^CONFIG_VOIDZMOUNT=y' "$WS/$FRAGMENT" \
   || fail "$FRAGMENT kehilangan CONFIG_VOIDZMOUNT=y"
 ok "guard WiFi/hotspot + VoidZMount ada"

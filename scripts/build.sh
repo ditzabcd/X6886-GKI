@@ -108,6 +108,10 @@ cp "${IMG%/Image}/System.map" "$OUT/System.map" 2>/dev/null || true
 step "nama kernel: ${KERNEL_NAME:-Voltaz-STABLE-Low-4k}"
 python3 "$WS/scripts/rename_kernel.py" "$OUT/Image" "${KERNEL_NAME:-Voltaz-STABLE-Low-4k}"
 
+step "fix WiFi: nolkan protected_symbol_exports_count (metode terbukti di HP)"
+[ -f "$OUT/System.map" ] || { echo "FATAL: System.map tidak ada, tidak bisa patch tabel protected export"; exit 1; }
+python3 "$WS/scripts/patch_protected.py" "$OUT/Image" "$OUT/System.map"
+
 ( cd "$OUT" && sha256sum Image | tee Image.sha256 )
 ls -l "$OUT"
 echo "IMG_SIZE=$(stat -c%s "$OUT/Image")" >> "${GITHUB_ENV:-/dev/null}"

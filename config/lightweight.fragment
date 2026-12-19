@@ -1,4 +1,4 @@
-# X6886-GKI :: v2 — Voltaz-STABLE-Low
+# X6886-GKI :: v3 — Voltaz-STABLE-Low
 # Dipasang lewat `pre_defconfig_fragments` (gki_defconfig tidak disentuh).
 #
 # Audit read-only: docs/2026-12-19-audit-voltaz-stable-low.md
@@ -6,40 +6,26 @@
 # atau KernelSU Next LKM tidak boleh hilang. Kalau hilang -> modul gagal load
 # ("Unknown symbol") atau cek `kmi_symbol_list_strict_mode` gagal di build.
 #
-# Sudah diuji GAGAL: `# CONFIG_SLUB_DEBUG is not set` (KMI strict kehilangan
-# get_each_kmemcache_object, get_slabinfo, get_track). SLUB_DEBUG wajib =y.
-# Juga tidak boleh: DEBUG_FS (debugfs_* dipakai modul), FTRACE/BPF/PERF_EVENTS
-# (trace_*, bpf_*, perf_* dipakai modul), SCHED_DEBUG (sched_feat_keys dipakai
-# modul MTK), KPROBES/KALLSYMS (KernelSU Next), MEMCG/PSI (Android lmkd/cgroup).
-
-# --- FIX WiFi/hotspot (WAJIB, jangan dihapus) -----------------------------
-# Tanpa ini kernel menolak modul vendor yang meng-export symbol protected:
-#   rfkill: exports protected symbol rfkill_alloc -> EACCES
-#   rantai rfkill -> cfg80211 -> mac80211 -> wlan_drv_gen4m_6789 mati.
-# MODULE_SIG_PROTECT adalah `def_bool y` yang bergantung pada LIST != "",
-# jadi yang dikosongkan adalah LIST-nya.
-# Terbukti di HP: setelah ini WiFi connect (SSID DIOR BUAH 4G) + hotspot jalan.
-CONFIG_MODULE_SIG_PROTECT_LIST=""
-
-# --- Efisiensi CPU/memori ------------------------------------------------
-# Zeroing tiap alokasi page/slab di hot path (alloc/free). Mematikan ini
-# menghapus memset+static-branch di setiap alokasi -> panas & baterai lebih
-# baik. Trade-off: data lama di memori bisa terbaca ulang (info leak lokal).
-# Tidak ada symbol yang hilang; tidak dipakai modul mana pun.
-# CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set
-
-# KFENCE = sampling allocator debug, menambah hook di alloc/free.
-# DITOLAK kleaf: CONFIG_KFENCE_SAMPLE_INTERVAL / KFENCE_NUM_OBJECTS dipatok
-# gki_defconfig -> "actual '', expected '63'". Jadi KFENCE tetap =y.
-
-# Akuntansi schedstat di update_curr() (hot path scheduler).
-# DITOLAK KMI strict: tracepoint sched_stat_* masuk daftar KMI ->
-# "Symbols missing from the ksymtab: __traceiter_sched_stat_{blocked,iowait,sleep,wait}".
-# Jadi CONFIG_SCHEDSTATS tetap =y.
-
-# --- Debug print dikurangi ----------------------------------------------
-# PM_DEBUG juga ditolak: CONFIG_PM_ADVANCED_DEBUG dipatok gki_defconfig.
-# Pengurangan log dilakukan lewat cmdline boot (`quiet loglevel=0`), bukan config.
+# Sudah diuji GAGAL di build: `# CONFIG_SLUB_DEBUG is not set` (KMI strict
+# kehilangan get_each_kmemcache_object, get_slabinfo, get_track).
+# Ditolak kleaf (nilai dipatok gki_defconfig): CONFIG_KFENCE off
+# (KFENCE_SAMPLE_INTERVAL/KFENCE_NUM_OBJECTS), CONFIG_PM_DEBUG off
+# (PM_ADVANCED_DEBUG), CONFIG_SCHEDSTATS off (KMI strict: tracepoint
+# sched_stat_* masuk KMI list).
+#
+# Sudah diuji GAGAL BOOT di HP (20 Des): kernel hasil build dengan config
+# `CONFIG_MODULE_SIG_PROTECT_LIST=""` + `INIT_ON_ALLOC_DEFAULT_ON` off tidak
+# boot (image sudah LZ4-legacy, header sama dengan image yang terbukti boot).
+# Jadi config kernel DIBIARKAN STOCK. Fix WiFi dilakukan dengan menolkan tabel
+# `protected_symbol_exports_count` di Image (scripts/patch_protected.py) —
+# metode ini sudah terbukti boot + WiFi/hotspot hidup di HP.
+# Config tuning lain ditunda sampai kernel segar terbukti boot.
+#
+# Kenapa WiFi mati tanpa fix: `CONFIG_MODULE_SIG_PROTECT=y` (def_bool y karena
+# LIST != "") membuat kernel menolak modul vendor yang meng-export symbol
+# protected -> "rfkill: exports protected symbol rfkill_alloc" -> insmod EACCES
+# -> rantai rfkill -> cfg80211 -> mac80211 -> wlan_drv_gen4m_6789 mati
+# (BT/GPS tetap hidup lewat wmt_drv).
 
 # --- Wajib tetap ---------------------------------------------------------
 CONFIG_VOIDZMOUNT=y

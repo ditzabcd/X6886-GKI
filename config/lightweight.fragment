@@ -25,6 +25,8 @@
 # MODULE_SIG_FORCE sudah off, jadi mematikan cek ini tidak mengubah apa pun
 # selain menghapus penolakan modul vendor tak terverifikasi (device unlocked,
 # vbmeta permissive/TWRP). Tidak ada exported symbol yang hilang -> KMI aman.
-# CONFIG_MODULE_SIG_PROTECT is not set
+# MODULE_SIG_PROTECT = def_bool y bila LIST != "", jadi yang dikosongkan
+# adalah LIST-nya (mengosongkan PROTECT saja tidak berpengaruh).
+CONFIG_MODULE_SIG_PROTECT_LIST=""
 
 CONFIG_VOIDZMOUNT=y

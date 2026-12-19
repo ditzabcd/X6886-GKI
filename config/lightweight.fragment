@@ -29,15 +29,16 @@ CONFIG_MODULE_SIG_PROTECT_LIST=""
 # CONFIG_INIT_ON_ALLOC_DEFAULT_ON is not set
 
 # KFENCE = sampling allocator debug, menambah hook di alloc/free.
-# CONFIG_KFENCE is not set
+# DITOLAK kleaf: CONFIG_KFENCE_SAMPLE_INTERVAL / KFENCE_NUM_OBJECTS dipatok
+# gki_defconfig -> "actual '', expected '63'". Jadi KFENCE tetap =y.
 
 # Akuntansi schedstat di update_curr() (hot path scheduler).
 # 0 modul vendor mereferensikan symbol schedstat.
 # CONFIG_SCHEDSTATS is not set
 
 # --- Debug print dikurangi ----------------------------------------------
-# PM_DEBUG hanya menambah file debugfs PM; tidak dipakai modul.
-# CONFIG_PM_DEBUG is not set
+# PM_DEBUG juga ditolak: CONFIG_PM_ADVANCED_DEBUG dipatok gki_defconfig.
+# Pengurangan log dilakukan lewat cmdline boot (`quiet loglevel=0`), bukan config.
 
 # --- Wajib tetap ---------------------------------------------------------
 CONFIG_VOIDZMOUNT=y

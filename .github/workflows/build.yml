@@ -1,0 +1,92 @@
+name: build-gki
+
+on:
+  workflow_dispatch:
+    inputs:
+      ack_ref:
+        description: "Branch manifest ACK (mis. common-android16-6.12-2025-12)"
+        required: true
+        default: "common-android16-6.12-2025-12"
+      expect_sublevel:
+        description: "Sublevel yang wajib cocok (stock live: 58)"
+        required: true
+        default: "58"
+      lto:
+        type: choice
+        default: "thin"
+        options: ["thin", "none", "full"]
+      debug_info:
+        type: choice
+        default: "none"
+        options: ["none", "default"]
+      fragment:
+        type: choice
+        default: "config/lightweight.fragment"
+        options:
+          - config/lightweight.fragment
+          - config/aggressive.fragment
+      create_release:
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      ACK_REF: ${{ inputs.ack_ref }}
+      EXPECT_SUB: ${{ inputs.expect_sublevel }}
+      LTO: ${{ inputs.lto }}
+      DEBUG_INFO: ${{ inputs.debug_info }}
+      FRAGMENT: ${{ inputs.fragment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bebaskan disk runner
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          docker-images: true
+          large-packages: false
+          swap-storage: false
+
+      - name: Dependensi
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison build-essential ccache cpio curl flex git libelf-dev libssl-dev rsync unzip zip zstd python3 lld
+          mkdir -p "$HOME/bin"
+          curl -sL https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          df -h /
+
+      - name: Build kernel + AnyKernel3
+        run: bash scripts/build.sh
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: X6886-GKI
+          path: |
+            out/*.zip
+            out/*.sha256
+            out/dist/Image
+            out/dist/System.map
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Release
+        if: ${{ inputs.create_release }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="build-$(date -u +%Y%m%d-%H%M%S)"
+          gh release create "$TAG" out/*.zip out/*.sha256 \
+            --repo "$GITHUB_REPOSITORY" --title "$TAG" \
+            --notes "ACK: $ACK_REF | sublevel: $EXPECT_SUB | lto: $LTO | debug_info: $DEBUG_INFO | fragment: $FRAGMENT"

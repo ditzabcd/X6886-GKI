@@ -1,0 +1,21 @@
+# X6886-GKI :: v1 bedah-aman (baseline ringan)
+# Ditempel ke common/arch/arm64/configs/gki_defconfig setelah repo sync.
+# Aturan: jangan hapus MODULES/MODVERSIONS/MODULE_SIG/KPROBES/KALLSYMS_ALL/
+# DEBUG_FS/TRACING. Modul vendor /vendor/lib/modules (190 file, 501 loaded)
+# bergantung pada KMI android16-6.12 yang sama.
+
+CONFIG_VOIDZMOUNT=y
+
+# debug build artifacts (flag kleaf --debug_info=none yang utama; ini cadangan)
+# CONFIG_DEBUG_INFO is not set
+# CONFIG_DEBUG_INFO_DWARF5 is not set
+# CONFIG_DEBUG_INFO_COMPRESSED_ZSTD is not set
+# CONFIG_DEBUG_INFO_BTF is not set
+
+# debug runtime berat -> mati (tidak dipakai driver vendor)
+# CONFIG_SLUB_DEBUG is not set
+# CONFIG_DYNAMIC_DEBUG is not set
+# CONFIG_DEBUG_LIST is not set
+
+# catatan: FTRACE/TRACING/DEBUG_FS/PRINTK sengaja DIPERTAHANKAN di v1.
+# Lihat config/aggressive.fragment untuk tahap 2 setelah v1 terbukti boot.

@@ -10,4 +10,21 @@
 # modul vendor /vendor/lib/modules dan KernelSU Next LKM.
 # Penghematan utama di build ini: --debug_info=none, --lto=none.
 
+# --- FIX WiFi/hotspot (Voltaz-Stable-VNL, 19 Des 2026) -----------------
+# Bukti device: kernel Voltaz mencatat
+#   "rfkill: exports protected symbol rfkill_alloc"  -> insmod rfkill.ko = EACCES
+# sehingga rantai rfkill -> cfg80211 -> mac80211 -> wlan_drv gagal load
+# (wmt_drv/BT/GPS tetap hidup). Stock boot_b memuat modul yang sama persis.
+#
+# Kernel stock dan Voltaz sama-sama: CONFIG_MODULE_SIG_PROTECT=y,
+# CONFIG_SYSTEM_TRUSTED_KEYS="", CONFIG_MODULE_SIG_FORCE tidak di-set.
+# Artinya sig_ok selalu false; bedanya: protected_symbol_exports di ACK
+# common-android16-6.12-2025-12 sudah memuat rfkill_alloc, list stock (build
+# OEM, ACK lebih lama) belum. verify_exported_symbols() -> -EACCES.
+#
+# MODULE_SIG_FORCE sudah off, jadi mematikan cek ini tidak mengubah apa pun
+# selain menghapus penolakan modul vendor tak terverifikasi (device unlocked,
+# vbmeta permissive/TWRP). Tidak ada exported symbol yang hilang -> KMI aman.
+# CONFIG_MODULE_SIG_PROTECT is not set
+
 CONFIG_VOIDZMOUNT=y

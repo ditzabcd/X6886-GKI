@@ -1,12 +1,13 @@
 # X6886-GKI :: v1 (baseline ringan, risiko boot minimal)
 # Dipasang via pre_defconfig_fragments -> common/arch/arm64/configs/x6886.fragment
-# gki_defconfig TIDAK disentuh (menghindari gagal cek savedefconfig kleaf).
+# gki_defconfig TIDAK disentuh (kleaf menolak lewat cek savedefconfig).
 #
-# Yang sengaja DIPERTAHANKAN karena dipakai modul vendor /vendor/lib/modules:
-# MODULES, MODVERSIONS, MODULE_SIG, KPROBES, KALLSYMS_ALL, DEBUG_FS, TRACING,
-# DYNAMIC_DEBUG(+CORE), PRINTK.
-# DEBUG_INFO sudah dimatikan lewat flag kleaf --debug_info=none.
+# Sejarah: percobaan `# CONFIG_SLUB_DEBUG is not set` GAGAL di
+# cek `kmi_symbol_list_strict_mode` -> "Symbols missing from the ksymtab:
+# get_each_kmemcache_object, get_slabinfo, get_track".
+# Jadi SLUB_DEBUG wajib =y supaya KMI android16-6.12 utuh.
+# Semua opsi debug lain juga dipertahankan karena masuk daftar KMI / dipakai
+# modul vendor /vendor/lib/modules dan KernelSU Next LKM.
+# Penghematan utama di build ini: --debug_info=none, --lto=none.
 
 CONFIG_VOIDZMOUNT=y
-
-# CONFIG_SLUB_DEBUG is not set

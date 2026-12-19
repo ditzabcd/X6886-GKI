@@ -13,8 +13,8 @@ on:
         default: "58"
       lto:
         type: choice
-        default: "thin"
-        options: ["thin", "none", "full"]
+        default: "none"
+        options: ["none", "thin", "full"]
       debug_info:
         type: choice
         default: "none"
@@ -70,16 +70,16 @@ jobs:
           echo "$HOME/bin" >> "$GITHUB_PATH"
           df -h /
 
-      - name: Cache source kernel (repo sync)
+      - name: Restore cache source kernel
         if: ${{ inputs.drag_source }}
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: kernel-src
           key: acksrc-${{ inputs.ack_ref }}-v1
           restore-keys: acksrc-${{ inputs.ack_ref }}-
 
-      - name: Cache disk bazel
-        uses: actions/cache@v4
+      - name: Restore cache disk bazel
+        uses: actions/cache/restore@v4
         with:
           path: ~/.bazel_disk_cache
           key: bazeldc-${{ inputs.ack_ref }}-${{ inputs.fragment }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.sha }}
@@ -89,6 +89,26 @@ jobs:
 
       - name: Build kernel + AnyKernel3
         run: bash scripts/build.sh
+
+      - name: Bersihkan artefak sebelum simpan cache
+        if: always()
+        run: rm -rf kernel-src/bazel-* kernel-src/out 2>/dev/null || true
+
+      - name: Simpan cache source kernel
+        if: always() && inputs.drag_source
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: kernel-src
+          key: acksrc-${{ inputs.ack_ref }}-v1
+
+      - name: Simpan cache disk bazel
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.bazel_disk_cache
+          key: bazeldc-${{ inputs.ack_ref }}-${{ inputs.fragment }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.run_id }}
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

@@ -5,7 +5,9 @@
 
 CONFIG_VOIDZMOUNT=y
 
-# CONFIG_SLUB_DEBUG is not set
+# CONFIG_SLUB_DEBUG is not set   <-- memicu KMI strict-mode gagal:
+#   Symbols missing from the ksymtab: get_each_kmemcache_object,
+#   get_slabinfo, get_track. Pakai hanya bila cek KMI dimatikan manual.
 # CONFIG_DYNAMIC_DEBUG is not set
 # CONFIG_DEBUG_LIST is not set
 # CONFIG_DEBUG_MUTEXES is not set

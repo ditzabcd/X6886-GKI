@@ -93,7 +93,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: X6886-GKI
+          name: Voltaz-Stable-VNL
           path: |
             out/*.zip
             out/*.sha256

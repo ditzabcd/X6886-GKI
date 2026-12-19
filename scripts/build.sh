@@ -11,7 +11,7 @@ DEBUG_INFO="${DEBUG_INFO:-none}"
 FRAGMENT="${FRAGMENT:-config/lightweight.fragment}"
 SRC="$WS/kernel-src"
 OUT="$WS/out"
-NAME="${NAME:-X6886-GKI}"
+NAME="${NAME:-Voltaz-Stable-VNL}"
 DISK_CACHE="$HOME/.bazel_disk_cache"
 
 step() { printf '\n== %s\n' "$*"; }

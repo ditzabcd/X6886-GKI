@@ -1,4 +1,4 @@
-# X6886-GKI
+# Voltaz-Stable-VNL
 
 Build GKI `android16-6.12` (ACK) untuk Infinix X6886 (MT6789), XOS 16
 `X6886-16.3.0.165SP09(OP007PF001AZ)`, slot B. Build hanya di GitHub Actions
@@ -50,12 +50,12 @@ Kuota cache repo 10 GB; kalau lewat, GitHub cuma memberi peringatan.
 
 Actions → `build-gki` → Run workflow. Default: `common-android16-6.12-2025-12`,
 sublevel `58`, `lto=thin`, `debug_info=none`, `config/lightweight.fragment`.
-Hasil: `X6886-GKI-6.12.58-android16-6.12.zip` (+ `.sha256`, `Image`,
+Hasil: `Voltaz-Stable-VNL-6.12.58-android16-6.12.zip` (+ `.sha256`, `Image`,
 `System.map`).
 
 ## Flash (manual, user)
 
-Recovery TWRP: install zip `X6886-GKI-*.zip` (AnyKernel3 menulis kernel ke slot
+Recovery TWRP: install zip `Voltaz-Stable-VNL-*.zip` (AnyKernel3 menulis kernel ke slot
 aktif). Atau fastboot dari host:
 
 ```sh

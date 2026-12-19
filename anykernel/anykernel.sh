@@ -3,7 +3,7 @@
 ## osm0sis @ xda-developers
 
 properties() { '
-kernel.string=X6886-GKI lightweight (android16-6.12)
+kernel.string=Voltaz-Stable-VNL (X6886, android16-6.12)
 do.devicecheck=1
 do.modules=0
 do.systemless=0

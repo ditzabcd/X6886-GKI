@@ -41,6 +41,13 @@ if grep -qE '^CONFIG_MODULE_SIG_PROTECT_LIST' "$WS/$FRAGMENT"; then
 fi
 grep -q 'scripts/patch_protected.py' "$WS/scripts/build.sh" \
   || fail "scripts/build.sh tidak memanggil patch_protected.py -> WiFi/hotspot mati (rfkill EACCES)"
+
+# Config wajib identik dengan kernel yang terbukti boot di HP.
+[ -f "$WS/config/baseline-live.config" ] \
+  || fail "config/baseline-live.config (config kernel yang terbukti boot) hilang"
+[ -f "$WS/scripts/check_config.sh" ] || fail "scripts/check_config.sh hilang"
+grep -q 'scripts/check_config.sh' "$WS/scripts/build.sh" \
+  || fail "scripts/build.sh tidak memverifikasi config vs baseline"
 grep -qE '^CONFIG_VOIDZMOUNT=y' "$WS/$FRAGMENT" \
   || fail "$FRAGMENT kehilangan CONFIG_VOIDZMOUNT=y"
 ok "guard WiFi/hotspot + VoidZMount ada"

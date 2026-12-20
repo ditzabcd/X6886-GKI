@@ -117,7 +117,7 @@ jobs:
           bash scripts/build.sh
           echo "COMPILE_SEC=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
 
-      - name: Package AnyKernel3
+      - name: Package recovery ZIP (dd boot_b slot B)
         id: package
         run: |
           t0=$(date +%s)
@@ -184,6 +184,7 @@ jobs:
             out/*.sha256
             out/Image
             out/System.map
+            out/boot_b.img
           if-no-files-found: error
           retention-days: 30
 

@@ -1,0 +1,24 @@
+#!/sbin/sh
+# Flash boot_b.img ke partisi boot_b (slot B). Tanpa magiskboot, tanpa unpack.
+OUTFD="$2"; ZIP="$3"
+ui_print() { echo "ui_print $1" > /proc/self/fd/$OUTFD; echo "ui_print" > /proc/self/fd/$OUTFD; }
+SLOT=$(getprop ro.boot.slot_suffix 2>/dev/null)
+[ -z "$SLOT" ] && SLOT="_b"
+if [ "$SLOT" != "_b" ]; then
+  ui_print "Slot aktif $SLOT, zip ini hanya untuk slot _b. Batal."
+  exit 1
+fi
+ui_print "Voltaz-STABLE-Low: ekstrak boot_b.img..."
+rm -f /tmp/boot_b.img
+unzip -p "$ZIP" boot_b.img > /tmp/boot_b.img 2>/dev/null || busybox unzip -p "$ZIP" boot_b.img > /tmp/boot_b.img
+SZ=$(wc -c < /tmp/boot_b.img)
+if [ "$SZ" != "@EXPECTED_SIZE@" ]; then
+  ui_print "Ukuran salah ($SZ), batal."
+  exit 1
+fi
+ui_print "Tulis boot_b ($SZ byte)..."
+dd if=/tmp/boot_b.img of=/dev/block/by-name/boot_b bs=4096 2>/dev/null
+sync
+rm -f /tmp/boot_b.img
+ui_print "Selesai. Reboot sistem dari menu."
+exit 0

@@ -1,4 +1,4 @@
-# Voltaz-Stable-VNL
+# Voltaz-STABLE-Low (MitOff) — X6886
 
 Build GKI `android16-6.12` (ACK) untuk Infinix X6886 (MT6789), XOS 16
 `X6886-16.3.0.165SP09(OP007PF001AZ)`, slot B. Build hanya di GitHub Actions
@@ -8,13 +8,16 @@ Build GKI `android16-6.12` (ACK) untuk Infinix X6886 (MT6789), XOS 16
 
 | Path | Fungsi |
 | --- | --- |
-| `.github/workflows/build.yml` | workflow_dispatch: sync ACK → integrasi VoidZMount → bazel → AnyKernel3 zip + release |
-| `scripts/build.sh` | langkah build (dipanggil workflow) |
+| `.github/workflows/build.yml` | workflow_dispatch: sync ACK → integrasi VoidZMount → bazel → patch terbukti → ZIP recovery dd boot_b slot B + release |
+| `scripts/build.sh` | langkah build (dipanggil workflow): compile → gate config → rename `6.12.58-android16-Voltaz-STABLE-Low-MitOff-4k` → patch WiFi (`protected_symbol_exports_count=0`) → patch `cpu_mitigations=0` |
+| `scripts/package.sh` | rakit `out/boot_b.img` + ZIP recovery dd (`META-INF` + `boot_b.img`), validasi, sha256 |
+| `scripts/mk_boot_img.py` | rakit boot_b image: header v4 + kernel LZ4-legacy + ramdisk KSU page-aligned |
+| `boot-base/header.bin`, `boot-base/ramdisk-ksu.lz4` | template header + ramdisk KernelSU dari image yang terbukti boot + root di HP |
+| `packaging/update-binary`, `packaging/updater-script` | installer TWRP dd ke `boot_b` (slot `_b`), cek ukuran eksak |
 | `scripts/integrate-voidzmount.sh` | salin `VoidZMount/src` ke `common/fs/voidzmount` + daftar di `fs/Makefile` & `fs/Kconfig` (setara `setup.sh --local`) |
 | `VoidZMount/src/` | source driver verbatim, pin commit `dab7642` (`voidzmount.c` sha256 `c40e3d01f9dee1d863119cdce7b527d378485e35902421c00b07caae214377c5`) |
-| `config/lightweight.fragment` | v1: `CONFIG_VOIDZMOUNT=y` + mati `SLUB_DEBUG`; `DEBUG_INFO*` mati lewat flag `--debug_info=none`. Dipasang via `pre_defconfig_fragments` (`common/arch/arm64/configs/x6886.fragment`), `gki_defconfig` tidak disentuh |
-| `config/aggressive.fragment` | v2 (setelah v1 terbukti boot): tambah mati `DYNAMIC_DEBUG`, `DEBUG_LIST`, tracing stack |
-| `anykernel/anykernel.sh` | AnyKernel3: `BLOCK=boot`, `SLOT_SELECT=auto`, devicecheck `Infinix-X6886`, tidak menyentuh ramdisk/vendor_boot |
+| `config/lightweight.fragment` | config kernel stock: hanya `CONFIG_VOIDZMOUNT=y`; sisanya digate `scripts/check_config.sh` vs `config/baseline-live.config` (config kernel live yang terbukti boot) |
+| `anykernel/anykernel.sh` | tidak dipakai untuk flash TWRP X6886 (tidak ada `magiskboot`); dibiarkan hanya sebagai referensi |
 
 ## Kenapa begini
 
@@ -49,18 +52,21 @@ Cache: `actions/cache` menyimpan `kernel-src` (repo sync ~12 menit dilewati) dan
 Kuota cache repo 10 GB; kalau lewat, GitHub cuma memberi peringatan.
 
 Actions → `build-gki` → Run workflow. Default: `common-android16-6.12-2025-12`,
-sublevel `58`, `lto=thin`, `debug_info=none`, `config/lightweight.fragment`.
-Hasil: `Voltaz-Stable-VNL-6.12.58-android16-6.12.zip` (+ `.sha256`, `Image`,
-`System.map`).
+sublevel `58`, `lto=none`, `debug_info=none`, `config/lightweight.fragment`.
+Hasil: `Voltaz-STABLE-Low-MitOff-root-X6886-slotB.zip` (+ `.sha256`),
+`boot_b.img` (+ `.sha256`), `Image` (+ `.sha256`), `System.map`.
+
+Tweak yang disamakan dengan yang terbukti di HP: nama
+`6.12.58-android16-Voltaz-STABLE-Low-MitOff-4k`, WiFi/hotspot
+(`protected_symbol_exports_count=0`), `cpu_mitigations=0` (MitOff), ramdisk
+KernelSU page-aligned (`0x12ea000`), VoidZMount built-in, config stock.
 
 ## Flash (manual, user)
 
-Recovery TWRP: install zip `Voltaz-Stable-VNL-*.zip` (AnyKernel3 menulis kernel ke slot
-aktif). Atau fastboot dari host:
-
-```sh
-fastboot flash boot_b <Image>
-```
+Recovery TWRP: install `Voltaz-STABLE-Low-MitOff-root-X6886-slotB.zip`
+(dd `boot_b.img` ke `boot_b`, hanya slot `_b`, cek ukuran eksak). Jangan pakai
+AnyKernel3 (TWRP X6886 tanpa `magiskboot`). Rollback: ZIP
+`Voltaz-STABLE-Low-X6886-slotB.zip` atau restore backup via Antumbra DA.
 
 ## Rollback
 

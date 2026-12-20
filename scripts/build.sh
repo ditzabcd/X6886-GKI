@@ -12,11 +12,17 @@ FRAGMENT="${FRAGMENT:-config/lightweight.fragment}"
 SRC="$WS/kernel-src"
 OUT="$WS/out"
 DISK_CACHE="$HOME/.bazel_disk_cache"
+# Cache incremental kleaf (--config=fast/local): $OUT_DIR disimpan di luar
+# kernel-src supaya tidak ikut terhapus saat cache source dirapikan.
+CACHE_DIR="${KLEAF_CACHE_DIR:-$WS/kleaf-cache}"
+mkdir -p "$CACHE_DIR"
+CACHE_DIR="$(cd "$CACHE_DIR" && pwd)"
+CACHE_FLAG="--cache_dir=$CACHE_DIR"
 
 step() { printf '\n== %s\n' "$*"; }
 
 step "sumber kernel ($ACK_REF)"
-mkdir -p "$SRC" "$OUT" "$DISK_CACHE"
+mkdir -p "$SRC" "$OUT" "$DISK_CACHE" "$CACHE_DIR"
 cd "$SRC"
 git config --global user.name "ci" || true
 git config --global user.email "ci@localhost" || true
@@ -55,7 +61,8 @@ else:
 PY
 grep -n 'x6886.fragment' common/BUILD.bazel
 
-step "bazel build //common:kernel_aarch64 (lto=$LTO debug_info=$DEBUG_INFO)"
+step "bazel build //common:kernel_aarch64 (lto=$LTO debug_info=$DEBUG_INFO, cache_dir=$CACHE_DIR)"
+echo "[cache] kleaf --cache_dir sebelum build: $(du -sh "$CACHE_DIR" 2>/dev/null | cut -f1 || echo 0)"
 IMG_REL="bazel-bin/common/kernel_aarch64/Image"
 # kleaf menolak --debug_info=<nilai> individual; hanya bentuk --debug_info (default).
 DBG=""
@@ -63,10 +70,10 @@ DBG=""
 ok=0
 LOG="$OUT/bazel.log"
 for flags in \
-  "--config=fast --lto=$LTO $DBG --disk_cache=$DISK_CACHE" \
-  "--config=fast --lto=$LTO $DBG" \
-  "--config=fast --lto=$LTO" \
-  "--config=fast"
+  "--config=fast --lto=$LTO $DBG $CACHE_FLAG --disk_cache=$DISK_CACHE" \
+  "--config=fast --lto=$LTO $DBG $CACHE_FLAG" \
+  "--config=fast --lto=$LTO $CACHE_FLAG" \
+  "--config=fast $CACHE_FLAG"
 do
   echo "--> tools/bazel build $flags //common:kernel_aarch64"
   t0=$SECONDS
@@ -91,6 +98,9 @@ do
   fi
 done
 [ "$ok" = 1 ] || { echo "FATAL: semua kombinasi build gagal"; exit 1; }
+
+echo "[cache] kleaf --cache_dir sesudah build: $(du -sh "$CACHE_DIR" 2>/dev/null | cut -f1 || echo 0)"
+echo "KLEAF_CACHE_SIZE=$(du -sm "$CACHE_DIR" 2>/dev/null | cut -f1 || echo 0)" >> "${GITHUB_ENV:-/dev/null}"
 
 step "validasi Image"
 IMG="$SRC/$IMG_REL"

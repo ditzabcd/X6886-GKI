@@ -52,6 +52,7 @@ jobs:
       FRAGMENT: ${{ inputs.fragment }}
       NAME: Voltaz-STABLE-Low
       KERNEL_NAME: 6.12.58-android16-Voltaz-STABLE-Low-MitOff-4k
+      KLEAF_CACHE_DIR: ${{ github.workspace }}/kleaf-cache
     steps:
       - uses: actions/checkout@v4
 
@@ -95,20 +96,34 @@ jobs:
           key: acksrc-${{ inputs.ack_ref }}-v1
           restore-keys: acksrc-${{ inputs.ack_ref }}-
 
-      # Cache compiler = bazel disk cache (content-addressed). ccache tidak
-      # dipakai: kleaf membangun di sandbox bazel yang hermetik, ccache tak
-      # bisa diinterpose tanpa mematikan hermeticity.
+      # Cache compiler: bazel disk cache (kecil untuk action lokal kleaf) +
+      # cache incremental kleaf --cache_dir (menyimpan $OUT_DIR kernel di luar
+      # kernel-src; ini yang mempercepat warm build).
       - name: Restore cache compiler (bazel disk cache)
         uses: actions/cache/restore@v4
         with:
           path: ~/.bazel_disk_cache
-          key: bazeldc-${{ inputs.ack_ref }}-${{ hashFiles(inputs.fragment) }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ hashFiles('scripts/**','anykernel/**','VoidZMount/src/**') }}
+          key: bazeldc-${{ inputs.ack_ref }}-${{ hashFiles('config/lightweight.fragment') }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ hashFiles('scripts/**','anykernel/**','VoidZMount/src/**') }}
           restore-keys: |
             bazeldc-${{ inputs.ack_ref }}-${{ inputs.lto }}-
             bazeldc-${{ inputs.ack_ref }}-
 
+      - name: Restore cache build incremental (kleaf --cache_dir)
+        id: kleaf_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: kleaf-cache
+          key: kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ hashFiles('scripts/build.sh','scripts/integrate-voidzmount.sh','scripts/rename_kernel.py','scripts/patch_protected.py','scripts/patch_mitigations.py','config/lightweight.fragment','VoidZMount/src/**') }}
+          restore-keys: |
+            kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-
+            kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-
+
       - name: Ukuran cache compiler sebelum build
-        run: du -sh ~/.bazel_disk_cache 2>/dev/null || echo "cache kosong"
+        run: |
+          du -sh ~/.bazel_disk_cache 2>/dev/null || echo "cache kosong"
+          sz=$(du -sh kleaf-cache 2>/dev/null | cut -f1 || echo 0)
+          echo "KLEAF_CACHE_BEFORE=$sz" >> "$GITHUB_ENV"
+          echo "kleaf --cache_dir sebelum build: $sz (hit=${{ steps.kleaf_cache.outputs.cache-hit }}, matched=${{ steps.kleaf_cache.outputs.cache-matched-key }})"
 
       - name: Compile kernel
         id: compile
@@ -116,6 +131,22 @@ jobs:
           t0=$(date +%s)
           bash scripts/build.sh
           echo "COMPILE_SEC=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+
+      - name: Simpan cache build incremental (kleaf --cache_dir)
+        if: ${{ steps.compile.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: kleaf-cache
+          key: ${{ steps.kleaf_cache.outputs.cache-primary-key }}
+
+      - name: Statistik cache build incremental
+        if: always()
+        run: |
+          sz=$(du -sh kleaf-cache 2>/dev/null | cut -f1 || echo 0)
+          echo "KLEAF_CACHE_AFTER=$sz" >> "$GITHUB_ENV"
+          echo "KLEAF_CACHE_HIT=${{ steps.kleaf_cache.outputs.cache-hit }}" >> "$GITHUB_ENV"
+          echo "kleaf --cache_dir sesudah build: $sz"
 
       - name: Package recovery ZIP (dd boot_b slot B)
         id: package
@@ -151,7 +182,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ~/.bazel_disk_cache
-          key: bazeldc-${{ inputs.ack_ref }}-${{ hashFiles(inputs.fragment) }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ hashFiles('scripts/**','anykernel/**','VoidZMount/src/**') }}
+          key: bazeldc-${{ inputs.ack_ref }}-${{ hashFiles('config/lightweight.fragment') }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ hashFiles('scripts/**','anykernel/**','VoidZMount/src/**') }}
 
       - name: Ringkasan build
         if: always()
@@ -168,8 +199,11 @@ jobs:
             echo "| compile | ${COMPILE_SEC:-?}s |"
             echo "| packaging | ${PACKAGE_SEC:-?}s |"
             echo "| Image | ${IMG_SIZE:-?} B |"
-            echo "| ZIP | ${ZIP_SIZE:-?} B |"
-            echo "| cache compiler | $(du -sh ~/.bazel_disk_cache 2>/dev/null | cut -f1 || echo n/a) |"
+            echo "| ZIP dd | ${ZIP_NAME:-?} (${ZIP_SIZE:-?} B) |"
+            echo "| ZIP AK3 | ${ZIP_AK3:-?} (${ZIP_AK3_SIZE:-?} B) |"
+            echo "| cache compiler (bazel) | $(du -sh ~/.bazel_disk_cache 2>/dev/null | cut -f1 || echo n/a) |"
+            echo "| kleaf cache hit | ${KLEAF_CACHE_HIT:-?} |"
+            echo "| kleaf cache size | ${KLEAF_CACHE_BEFORE:-?} -> ${KLEAF_CACHE_AFTER:-?} |"
             echo ""
             for f in out/*.sha256; do [ -f "$f" ] && { echo '```'; cat "$f"; echo '```'; }; done
           } >> "$GITHUB_STEP_SUMMARY"
@@ -185,6 +219,7 @@ jobs:
             out/Image
             out/System.map
             out/boot_b.img
+            out/bazel.log
           if-no-files-found: error
           retention-days: 30
 

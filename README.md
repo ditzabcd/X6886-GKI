@@ -47,14 +47,20 @@ karena kleaf menolak lewat cek `savedefconfig does not match`). Target
 `//common:kernel_aarch64` (bukan `_dist`, lebih cepat), Image dari
 `bazel-bin/common/kernel_aarch64/Image`.
 
-Cache: `actions/cache` menyimpan `kernel-src` (repo sync ~12 menit dilewati) dan
-`~/.bazel_disk_cache` (`--disk_cache`, hit parsial antar run via `restore-keys`).
-Kuota cache repo 10 GB; kalau lewat, GitHub cuma memberi peringatan.
+Cache: `actions/cache` menyimpan `kernel-src` (repo sync ~12 menit dilewati),
+`~/.bazel_disk_cache` (`--disk_cache`, hit parsial antar run via `restore-keys`),
+dan `kleaf-cache` untuk `--cache_dir` kleaf (`--config=fast`/local, menyimpan
+`$OUT_DIR` kernel di luar `kernel-src`; ini yang mempercepat warm build).
+ccache tidak dipakai karena kleaf hermetic; `--cache_dir` adalah mekanisme
+cache resmi kleaf. Kuota cache repo 10 GB; kalau lewat, GitHub cuma memberi
+peringatan.
 
 Actions → `build-gki` → Run workflow. Default: `common-android16-6.12-2025-12`,
 sublevel `58`, `lto=none`, `debug_info=none`, `config/lightweight.fragment`.
-Hasil: `Voltaz-STABLE-Low-MitOff-root-X6886-slotB.zip` (+ `.sha256`),
-`boot_b.img` (+ `.sha256`), `Image` (+ `.sha256`), `System.map`.
+Hasil: `Voltaz-STABLE-Low-MitOff-root-X6886-slotB.zip` (+ `.sha256`, jalur
+utama TWRP), `Voltaz-STABLE-Low-6.12.58-android16-6.12.zip` (+ `.sha256`,
+AnyKernel3 sekunder dengan `Image.lz4`, tanpa Image mentah), `boot_b.img`
+(+ `.sha256`), `Image` (+ `.sha256`), `System.map`, `bazel.log`.
 
 Tweak yang disamakan dengan yang terbukti di HP: nama
 `6.12.58-android16-Voltaz-STABLE-Low-MitOff-4k`, WiFi/hotspot
@@ -65,7 +71,8 @@ KernelSU page-aligned (`0x12ea000`), VoidZMount built-in, config stock.
 
 Recovery TWRP: install `Voltaz-STABLE-Low-MitOff-root-X6886-slotB.zip`
 (dd `boot_b.img` ke `boot_b`, hanya slot `_b`, cek ukuran eksak). Jangan pakai
-AnyKernel3 (TWRP X6886 tanpa `magiskboot`). Rollback: ZIP
+AnyKernel3 di TWRP X6886 (tidak ada `magiskboot`); ZIP AK3 sekunder hanya
+untuk recovery yang punya `magiskboot`. Rollback: ZIP
 `Voltaz-STABLE-Low-X6886-slotB.zip` atau restore backup via Antumbra DA.
 
 ## Rollback

@@ -48,9 +48,17 @@ case "$LTO" in
   none) ;;
   thin)
     # Thin + BTF mematikan CONFIG_RUST -> wajib dummy rust_binder + fallback
-    # ashmem C, dan ABI CFI/modversions harus tetap y.
-    grep -q '^CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m$' "$WS/$FRAGMENT" \
-      || fail "$FRAGMENT wajib memuat CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m untuk LTO thin (RUST mati karena BTF+LTO)"
+    # ashmem C, dan ABI CFI/modversions harus tetap y. Delta thin ada di
+    # config/thin.fragment (digabung build.sh ke pre fragment).
+    [ -f "$WS/config/thin.fragment" ] || fail "config/thin.fragment hilang (wajib untuk LTO thin)"
+    grep -q '^# CONFIG_RUST is not set$' "$WS/config/thin.fragment" \
+      || fail "config/thin.fragment wajib mematikan CONFIG_RUST"
+    grep -q '^CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m$' "$WS/config/thin.fragment" \
+      || fail "config/thin.fragment wajib memuat CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m (RUST mati karena BTF+LTO)"
+    grep -q '^CONFIG_ASHMEM_C=y$' "$WS/config/thin.fragment" \
+      || fail "config/thin.fragment wajib memuat CONFIG_ASHMEM_C=y"
+    grep -q 'config/thin.fragment' "$WS/scripts/build.sh" \
+      || fail "scripts/build.sh tidak menggabungkan config/thin.fragment saat LTO thin"
     ;;
   *) fail "lto=$LTO ditolak: hanya none|thin yang diizinkan" ;;
 esac
@@ -102,6 +110,9 @@ grep -q '^CONFIG_CFI_ICALL_NORMALIZE_INTEGERS=y$' "$WS/$FRAGMENT" \
   || fail "$FRAGMENT kehilangan CONFIG_CFI_ICALL_NORMALIZE_INTEGERS=y (ABI CFI)"
 grep -q '^CONFIG_EXTENDED_MODVERSIONS=y$' "$WS/$FRAGMENT" \
   || fail "$FRAGMENT kehilangan CONFIG_EXTENDED_MODVERSIONS=y (ABI modul)"
+if grep -q 'ANDROID_BINDER_IPC_RUST_DUMMY' "$WS/$FRAGMENT"; then
+  fail "$FRAGMENT tidak boleh memuat RUST_DUMMY (pre-defconfig sebelum lto_thin; taruh di config/thin.fragment)"
+fi
 grep -q 'scripts/patch_vm_defaults.py' "$WS/scripts/build.sh" \
   || fail "scripts/build.sh tidak memanggil patch_vm_defaults.py (VM defaults tidak diterapkan)"
 grep -q 'scripts/patch_mitigations.py' "$WS/scripts/build.sh" \

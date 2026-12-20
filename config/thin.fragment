@@ -1,0 +1,15 @@
+# X6886-GKI :: fragment khusus LTO thin (digabung build.sh saat LTO=thin)
+#
+# LTO thin + DEBUG_INFO_BTF=y membuat CONFIG_RUST bergantung pada !LTO ->
+# RUST mati. Fragment ini diproses SEBAGAI pre_defconfig_fragment (satu file
+# dengan lightweight.fragment) supaya RUST sudah off sebelum olddefconfig:
+# - CONFIG_RUST is not set  -> RUST mati
+# - CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m -> dummy rust_binder.ko kosong
+#   (Kconfig: depends on ANDROID_BINDER_IPC && !ANDROID_BINDER_IPC_RUST)
+# - ashmem jatuh ke implementasi C (ASHMEM_C=y)
+# C binder tetap aktif (cmdline kosong -> binder.impl default C).
+# CONFIG_RUST is not set
+# CONFIG_ANDROID_BINDER_IPC_RUST is not set
+CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m
+CONFIG_ASHMEM_C=y
+# CONFIG_ASHMEM_RUST is not set

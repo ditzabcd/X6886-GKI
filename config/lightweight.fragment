@@ -30,16 +30,13 @@
 # --- Wajib tetap ---------------------------------------------------------
 CONFIG_VOIDZMOUNT=y
 
-# --- Dukungan LTO thin (opsional; tidak mengubah baseline saat LTO none) ---
-# Saat LTO thin + DEBUG_INFO_BTF=y, CONFIG_RUST dipaksa mati oleh Kconfig
-# (`depends on !LTO`), sehingga rust_binder.ko tidak dibangun. Dummy module
-# resmi Android menggantikan rust_binder.ko kosong; C binder tetap dipakai.
-# Saat LTO none, CONFIG_ANDROID_BINDER_IPC_RUST=m aktif sehingga baris dummy
-# ini otomatis tidak berlaku (dependency !ANDROID_BINDER_IPC_RUST).
-CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m
-
-# ABI tetap sama walau CONFIG_RUST mati (keduanya sudah y di baseline karena
-# di-select RUST; ditulis eksplisit supaya tidak ikut mati saat LTO thin).
+# ABI tetap sama walau CONFIG_RUST mati saat LTO thin (keduanya sudah y di
+# baseline karena di-select RUST; ditulis eksplisit supaya tidak ikut mati).
+# Catatan: baris khusus LTO thin (RUST off + dummy rust_binder) ada di
+# config/thin.fragment dan digabung build.sh hanya saat LTO=thin. Tidak boleh
+# ditaruh di sini karena pre_defconfig fragment diproses SEBELUM
+# lto_thin_defconfig, sehingga CONFIG_RUST masih y saat itu dan baris dummy
+# (depends on !ANDROID_BINDER_IPC_RUST) akan dibuang olddefconfig.
 CONFIG_CFI_ICALL_NORMALIZE_INTEGERS=y
 CONFIG_EXTENDED_MODVERSIONS=y
 

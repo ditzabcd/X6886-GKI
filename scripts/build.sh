@@ -48,6 +48,14 @@ python3 "$WS/scripts/patch_vm_defaults.py" "$SRC"
 
 step "fragment config: $FRAGMENT (pre_defconfig_fragments, gki_defconfig tidak disentuh)"
 cp "$WS/$FRAGMENT" common/arch/arm64/configs/x6886.fragment
+if [ "$LTO" = "thin" ]; then
+  # Thin-only delta (RUST off + dummy rust_binder) harus satu file pre
+  # fragment agar RUST sudah mati sebelum olddefconfig; kalau ditaruh di
+  # pre fragment terpisah/terlambat, dummy dibuang karena dependency.
+  [ -f "$WS/config/thin.fragment" ] || { echo "FATAL: config/thin.fragment hilang"; exit 1; }
+  cat "$WS/config/thin.fragment" >> common/arch/arm64/configs/x6886.fragment
+  echo "[+] thin: config/thin.fragment digabung ke x6886.fragment"
+fi
 python3 - "$SRC/common/BUILD.bazel" <<'PY'
 import pathlib, sys
 p = pathlib.Path(sys.argv[1])

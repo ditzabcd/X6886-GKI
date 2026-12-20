@@ -19,9 +19,17 @@ ok()   { printf '[config][ok] %s\n' "$*"; }
 
 [ -f "$BASE" ] || fail "baseline hilang: $BASE"
 [ -f "$OUT/Image" ] || fail "out/Image tidak ada"
-[ -x "$SRC/scripts/extract-ikconfig" ] || fail "extract-ikconfig tidak ada di source"
-
-"$SRC/scripts/extract-ikconfig" "$OUT/Image" > "$NEW" 2>/dev/null || true
+# Urutan: extract-ikconfig dari source (lokasinya beda antar-tree: common/scripts
+# atau scripts/), lalu fallback python yang membaca blok IKCFG di Image.
+(
+  for p in "$SRC/common/scripts/extract-ikconfig" "$SRC/scripts/extract-ikconfig"; do
+    [ -x "$p" ] && { "$p" "$OUT/Image"; exit 0; }
+  done
+  exit 1
+) > "$NEW" 2>/dev/null || true
+if [ ! -s "$NEW" ]; then
+  python3 "$WS/scripts/ikconfig.py" "$OUT/Image" > "$NEW" 2>/dev/null || true
+fi
 [ -s "$NEW" ] || fail "Image hasil build tidak memuat IKCONFIG (CONFIG_IKCONFIG y?)"
 ok "config diekstrak dari Image ($(wc -l < "$NEW") baris)"
 

@@ -57,10 +57,10 @@ peringatan.
 
 Actions → `build-gki` → Run workflow. Default: `common-android16-6.12-2025-12`,
 sublevel `58`, `lto=none`, `debug_info=none`, `config/lightweight.fragment`.
-Hasil: `Voltaz-STABLE-Low-MitOff-root-X6886-slotB.zip` (+ `.sha256`, jalur
-utama TWRP), `Voltaz-STABLE-Low-6.12.58-android16-6.12.zip` (+ `.sha256`,
-AnyKernel3 sekunder dengan `Image.lz4`, tanpa Image mentah), `boot_b.img`
-(+ `.sha256`), `Image` (+ `.sha256`), `System.map`, `bazel.log`.
+Hasil: `Voltaz-STABLE-Low-MitOff-root-X6886-slotB.zip` (+ `.sha256`, custom
+flashable recovery: dd `boot_b.img` ke `boot_b` slot B, berisi kernel
+`6.12.58-android16-Voltaz-STABLE-Low-MitOff-4k` + ramdisk KernelSU root),
+`boot_b.img` (+ `.sha256`), `Image` (+ `.sha256`), `System.map`, `bazel.log`.
 
 Tweak yang disamakan dengan yang terbukti di HP: nama
 `6.12.58-android16-Voltaz-STABLE-Low-MitOff-4k`, WiFi/hotspot
@@ -71,8 +71,8 @@ KernelSU page-aligned (`0x12ea000`), VoidZMount built-in, config stock.
 
 Recovery TWRP: install `Voltaz-STABLE-Low-MitOff-root-X6886-slotB.zip`
 (dd `boot_b.img` ke `boot_b`, hanya slot `_b`, cek ukuran eksak). Jangan pakai
-AnyKernel3 di TWRP X6886 (tidak ada `magiskboot`); ZIP AK3 sekunder hanya
-untuk recovery yang punya `magiskboot`. Rollback: ZIP
+AnyKernel3 (recovery X6886 tidak punya `magiskboot`; paket AK3 dihapus, cukup
+ZIP dd). Rollback: ZIP
 `Voltaz-STABLE-Low-X6886-slotB.zip` atau restore backup via Antumbra DA.
 
 ## Rollback

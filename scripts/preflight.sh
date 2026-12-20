@@ -70,13 +70,11 @@ grep -q 'scripts/mk_boot_img.py' "$WS/scripts/package.sh" \
   || fail "scripts/package.sh tidak memakai mk_boot_img.py (boot_b.img aligned)"
 grep -q 'cache_dir' "$WS/scripts/build.sh" \
   || fail "scripts/build.sh tidak memakai kleaf --cache_dir (incremental build hilang)"
-grep -q 'Image.lz4' "$WS/scripts/package.sh" \
-  || fail "scripts/package.sh tidak memvalidasi kernel LZ4 legacy untuk AK3"
 grep -q '@EXPECTED_SIZE@' "$WS/packaging/update-binary" \
   || fail "packaging/update-binary kehilangan placeholder @EXPECTED_SIZE@"
 grep -q '/dev/block/by-name/boot_b' "$WS/packaging/update-binary" \
   || fail "packaging/update-binary tidak menulis ke boot_b"
-ok "guard WiFi/hotspot + VoidZMount + MitOff + dd boot_b slot B + cache_dir + AK3 ada"
+ok "guard WiFi/hotspot + VoidZMount + MitOff + dd boot_b slot B + cache_dir ada"
 
 # 4b. patch_cmdline dilarang: pernah bikin bootloop di X6886 (19 Des).
 if grep -qE '^\s*patch_cmdline' "$WS/anykernel/anykernel.sh"; then

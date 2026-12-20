@@ -24,11 +24,12 @@ Target: Infinix Hot 60 Pro+ X6886, XOS 16, GKI `android16-6.12`, sublevel 58
 
 - `.github/workflows/build.yml`: tambah cache incremental kleaf `--cache_dir`
   (restore/save + statistik hit/size), upload `boot_b.img` + `bazel.log`,
-  ringkasan ZIP dd/AK3.
+  ringkasan ZIP flashable.
 - `scripts/build.sh`: pakai `--cache_dir` di semua percobaan
   `--config=fast`; cache disimpan di `kleaf-cache` (di luar `kernel-src`).
-- `scripts/preflight.sh`: guard `cache_dir`, packaging dd, dan validasi LZ4 AK3.
-- `scripts/package.sh`: ZIP dd slot B (utama) + ZIP AnyKernel3 sekunder.
+- `scripts/preflight.sh`: guard `cache_dir` dan packaging dd.
+- `scripts/package.sh`: ZIP dd slot B (satu-satunya custom flashable recovery;
+  AK3 dihapus karena recovery X6886 tidak punya `magiskboot`).
 - `README.md`: dokumentasi build/cache/paket terbaru.
 
 ## 3. Files added / removed
@@ -120,22 +121,24 @@ Target warm build ~10 menit belum diklaim; menunggu bukti run CI.
   networking yang dihapus/dimatikan. Build CI baru tetap wajib diverifikasi
   di HP setelah flash.
 
-## 9. AnyKernel3 / recovery packaging
+## 9. Custom flashable recovery packaging
 
-- Jalur utama: `Voltaz-STABLE-Low-MitOff-root-X6886-slotB.zip` — installer
-  recovery `dd` `boot_b.img` ke `/dev/block/by-name/boot_b`, cek slot `_b` dan
-  ukuran eksak. Ini yang sesuai TWRP X6886 (tidak ada `magiskboot`).
+- Satu-satunya paket flashable: `Voltaz-STABLE-Low-MitOff-root-X6886-slotB.zip`
+  — installer recovery `dd` `boot_b.img` ke `/dev/block/by-name/boot_b`, cek
+  slot `_b` dan ukuran eksak. Dipilih karena recovery X6886 tidak punya
+  `magiskboot` (AnyKernel3 tidak bisa jalan).
 - `boot_b.img` dirakit `scripts/mk_boot_img.py`: header v4 + kernel LZ4-legacy
-  (`02214c18`) + ramdisk KernelSU page-aligned (`0x12ea000`). Diverifikasi
-  lokal identik byte-per-byte dengan image live yang terbukti boot + root
+  (`02214c18`) + ramdisk KernelSU page-aligned (`0x12ea000`), kernel bernama
+  `6.12.58-android16-Voltaz-STABLE-Low-MitOff-4k`. Diverifikasi lokal identik
+  byte-per-byte dengan image live yang terbukti boot + root
   (`bf313e97b0af7248b7ba40c8e1d2b1448d900241999a155b5d5ac7e039cdc27d`).
-- Jalur sekunder: `Voltaz-STABLE-Low-6.12.58-android16-6.12.zip` — AnyKernel3
-  resmi dengan `Image.lz4` (bukan Image mentah), metadata `Infinix-X6886`,
-  `BLOCK=boot`, `IS_SLOT_DEVICE=1`, tanpa `patch_cmdline`. Untuk recovery yang
-  punya `magiskboot`; tidak diklaim kompatibel dengan TWRP X6886.
-- Validasi paket: `unzip -t`, daftar entri wajib, larangan Image mentah/file
-  objek, hash `boot_b.img` di ZIP = hash `out/boot_b.img`, SHA-256 semua
-  artifact. Packaging gagal tidak meng-upload artifact/release.
+- Paket AnyKernel3 sekunder dihapus dari `scripts/package.sh`; `anykernel/`
+  hanya dipertahankan sebagai referensi dan tetap dicek preflight (tanpa
+  `patch_cmdline`).
+- Validasi paket: `unzip -t`, daftar entri wajib (`META-INF/.../update-binary`,
+  `updater-script`, `boot_b.img`), hash `boot_b.img` di ZIP = hash
+  `out/boot_b.img`, SHA-256 semua artifact. Packaging gagal tidak meng-upload
+  artifact/release.
 
 ## 10. Flashable ZIP output location
 
@@ -153,7 +156,7 @@ Lokal uji packaging (bukan hasil CI final):
 
 - `boot_b.img` uji lokal: `bf313e97b0af7248b7ba40c8e1d2b1448d900241999a155b5d5ac7e039cdc27d`
   (identik dengan `X6886_16/boot_b_voltaz_mitoff_rootfix.img` live).
-- ZIP dd dan ZIP AK3: checksum dibuat otomatis per build dan diunggah sebagai
+- ZIP flashable: checksum dibuat otomatis per build dan diunggah sebagai
   `*.sha256`; nilai final menunggu artifact run CI.
 
 ## 12. Tests passed and failed
@@ -166,8 +169,8 @@ Passed (host):
   byte-identik dengan image live `bf313e97…`; cpio ramdisk valid (`070701`,
   `init`, `kernelsu.ko`, `ksu_config`).
 - `scripts/package.sh` lokal: ZIP dd valid, ukuran eksak `20336640`, hash
-  `boot_b.img` di ZIP cocok, ZIP AK3 valid dengan `Image.lz4` LZ4-legacy dan
-  tanpa Image mentah.
+  `boot_b.img` di ZIP cocok, nama ZIP `Voltaz-STABLE-Low-MitOff-root-X6886-slotB.zip`
+  (tidak tertimpa env `NAME`).
 - Local package test (setelah perubahan cache belum dijalankan di CI).
 
 Belum diuji / gagal:
@@ -175,8 +178,8 @@ Belum diuji / gagal:
 - Artifact kernel hasil CI baru belum di-flash/diuji di HP.
 - WiFi/hotspot pada build CI baru belum diverifikasi ulang di HP (modul live
   sebelumnya sudah terbukti; jangan klaim sampai dicek pasca-flash).
-- TWRP X6886 tidak mendukung AnyKernel3 (`magiskboot` tidak ada) — bukan bug,
-  jalur utama tetap ZIP dd.
+- Recovery X6886 tidak mendukung AnyKernel3 (`magiskboot` tidak ada) — maka
+  dipakai ZIP dd, bukan bug.
 
 ## 13. Remaining risks and unverified hardware behavior
 

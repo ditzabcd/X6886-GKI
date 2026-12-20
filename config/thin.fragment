@@ -1,15 +1,12 @@
-# X6886-GKI :: fragment khusus LTO thin (digabung build.sh saat LTO=thin)
+# X6886-GKI :: fragment khusus LTO thin (post_defconfig_fragments)
 #
-# LTO thin + DEBUG_INFO_BTF=y membuat CONFIG_RUST bergantung pada !LTO ->
-# RUST mati. Fragment ini diproses SEBAGAI pre_defconfig_fragment (satu file
-# dengan lightweight.fragment) supaya RUST sudah off sebelum olddefconfig:
-# - CONFIG_RUST is not set  -> RUST mati
-# - CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m -> dummy rust_binder.ko kosong
-#   (Kconfig: depends on ANDROID_BINDER_IPC && !ANDROID_BINDER_IPC_RUST)
-# - ashmem jatuh ke implementasi C (ASHMEM_C=y)
-# C binder tetap aktif (cmdline kosong -> binder.impl default C).
-# CONFIG_RUST is not set
-# CONFIG_ANDROID_BINDER_IPC_RUST is not set
+# Dipasang SETELAH lto_thin_defconfig (bukan pre): saat LTO thin +
+# DEBUG_INFO_BTF=y, CONFIG_RUST mati (`depends on !LTO`), sehingga
+# rust_binder.ko asli tidak dibangun. Dummy module resmi Android mengisi
+# rust_binder.ko kosong; C binder tetap dipakai. build.sh menambahkan
+# dukungan Kconfig/Makefile/dummy.c ke source branch 2025-12 (tag _r1 sudah
+# memilikinya).
+#
+# Jangan taruh `# CONFIG_RUST is not set` di pre fragment: pre fragment
+# diperiksa kleaf terhadap gki_defconfig (RUST_INLINE_HELPERS=y) dan gagal.
 CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m
-CONFIG_ASHMEM_C=y
-# CONFIG_ASHMEM_RUST is not set

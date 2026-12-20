@@ -47,18 +47,21 @@ ok "alat build tersedia"
 case "$LTO" in
   none) ;;
   thin)
-    # Thin + BTF mematikan CONFIG_RUST -> wajib dummy rust_binder + fallback
-    # ashmem C, dan ABI CFI/modversions harus tetap y. Delta thin ada di
-    # config/thin.fragment (digabung build.sh ke pre fragment).
+    # Thin + BTF mematikan CONFIG_RUST (lewat lto_thin post fragment) ->
+    # wajib dummy rust_binder. Fragment thin adalah POST fragment; RUST tidak
+    # boleh dimatikan di pre fragment (melanggar cek gki_defconfig).
     [ -f "$WS/config/thin.fragment" ] || fail "config/thin.fragment hilang (wajib untuk LTO thin)"
-    grep -q '^# CONFIG_RUST is not set$' "$WS/config/thin.fragment" \
-      || fail "config/thin.fragment wajib mematikan CONFIG_RUST"
     grep -q '^CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m$' "$WS/config/thin.fragment" \
       || fail "config/thin.fragment wajib memuat CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m (RUST mati karena BTF+LTO)"
-    grep -q '^CONFIG_ASHMEM_C=y$' "$WS/config/thin.fragment" \
-      || fail "config/thin.fragment wajib memuat CONFIG_ASHMEM_C=y"
-    grep -q 'config/thin.fragment' "$WS/scripts/build.sh" \
-      || fail "scripts/build.sh tidak menggabungkan config/thin.fragment saat LTO thin"
+    if grep -qE '^(# )?CONFIG_RUST[ =]' "$WS/config/thin.fragment"; then
+      fail "config/thin.fragment tidak boleh mengubah CONFIG_RUST (harus post fragment, biarkan lto_thin yang mematikan RUST)"
+    fi
+    [ -f "$WS/scripts/patch_binder_dummy.py" ] \
+      || fail "scripts/patch_binder_dummy.py hilang (dummy rust_binder untuk branch 2025-12)"
+    grep -q 'scripts/patch_binder_dummy.py' "$WS/scripts/build.sh" \
+      || fail "scripts/build.sh tidak memanggil patch_binder_dummy.py"
+    grep -q 'x6886-thin.fragment' "$WS/scripts/build.sh" \
+      || fail "scripts/build.sh tidak memasang post fragment x6886-thin.fragment"
     ;;
   *) fail "lto=$LTO ditolak: hanya none|thin yang diizinkan" ;;
 esac

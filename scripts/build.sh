@@ -49,28 +49,49 @@ python3 "$WS/scripts/patch_vm_defaults.py" "$SRC"
 step "fragment config: $FRAGMENT (pre_defconfig_fragments, gki_defconfig tidak disentuh)"
 cp "$WS/$FRAGMENT" common/arch/arm64/configs/x6886.fragment
 if [ "$LTO" = "thin" ]; then
-  # Thin-only delta (RUST off + dummy rust_binder) harus satu file pre
-  # fragment agar RUST sudah mati sebelum olddefconfig; kalau ditaruh di
-  # pre fragment terpisah/terlambat, dummy dibuang karena dependency.
+  # Thin-only delta adalah POST fragment: RUST mati karena lto_thin_defconfig
+  # (bukan karena pre fragment; pre RUST off melanggar cek gki_defconfig
+  # RUST_INLINE_HELPERS). Dummy rust_binder harus sudah ada di source.
   [ -f "$WS/config/thin.fragment" ] || { echo "FATAL: config/thin.fragment hilang"; exit 1; }
-  cat "$WS/config/thin.fragment" >> common/arch/arm64/configs/x6886.fragment
-  echo "[+] thin: config/thin.fragment digabung ke x6886.fragment"
+  cp "$WS/config/thin.fragment" common/arch/arm64/configs/x6886-thin.fragment
+  python3 "$WS/scripts/patch_binder_dummy.py" "$SRC"
+  echo "[+] thin: post fragment x6886-thin.fragment + dummy rust_binder siap"
+else
+  rm -f common/arch/arm64/configs/x6886-thin.fragment
 fi
-python3 - "$SRC/common/BUILD.bazel" <<'PY'
-import pathlib, sys
+python3 - "$SRC/common/BUILD.bazel" "$LTO" <<'PYBUILD'
+import pathlib, re, sys
 p = pathlib.Path(sys.argv[1])
+lto = sys.argv[2]
 s = p.read_text()
-if "x6886.fragment" not in s:
-    anchor = 'common_kernel(\n    name = "kernel_aarch64",\n'
-    if anchor not in s:
-        sys.exit("FATAL: tidak menemukan target kernel_aarch64 di BUILD.bazel")
-    s = s.replace(anchor, anchor + '    pre_defconfig_fragments = ["arch/arm64/configs/x6886.fragment"],\n', 1)
-    p.write_text(s)
+anchor = 'common_kernel(\n    name = "kernel_aarch64",\n'
+if anchor not in s:
+    sys.exit("FATAL: tidak menemukan target kernel_aarch64 di BUILD.bazel")
+pre_line = '    pre_defconfig_fragments = ["arch/arm64/configs/x6886.fragment"],\n'
+post_line = '    post_defconfig_fragments = ["arch/arm64/configs/x6886-thin.fragment"],\n'
+if pre_line not in s:
+    s = s.replace(anchor, anchor + pre_line, 1)
     print("[+] BUILD.bazel: kernel_aarch64 diberi pre_defconfig_fragments")
 else:
-    print("[=] BUILD.bazel sudah punya fragment")
-PY
-grep -n 'x6886.fragment' common/BUILD.bazel
+    print("[=] BUILD.bazel sudah punya pre fragment")
+# Normalisasi post fragment sesuai LTO (cache source bisa membawa sisa run lain).
+if lto == "thin":
+    if post_line not in s:
+        if pre_line in s:
+            s = s.replace(pre_line, pre_line + post_line, 1)
+        else:
+            s = s.replace(anchor, anchor + post_line, 1)
+        print("[+] BUILD.bazel: kernel_aarch64 diberi post_defconfig_fragments (thin)")
+    else:
+        print("[=] BUILD.bazel sudah punya post fragment thin")
+else:
+    s2 = re.sub(r'^[ \t]*post_defconfig_fragments = \["arch/arm64/configs/x6886-thin\.fragment"\],\n', '', s, flags=re.M)
+    if s2 != s:
+        s = s2
+        print("[-] BUILD.bazel: post fragment thin dihapus untuk LTO none")
+p.write_text(s)
+PYBUILD
+grep -n 'x6886.*fragment' common/BUILD.bazel
 
 step "bazel build //common:kernel_aarch64 (lto=$LTO debug_info=$DEBUG_INFO, cache_dir=$CACHE_DIR)"
 echo "[cache] kleaf --cache_dir sebelum build: $(du -sh "$CACHE_DIR" 2>/dev/null | cut -f1 || echo 0)"

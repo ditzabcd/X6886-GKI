@@ -118,8 +118,8 @@ cp "${IMG%/Image}/System.map" "$OUT/System.map" 2>/dev/null || true
 step "cek config vs baseline yang terbukti boot (config/baseline-live.config)"
 bash "$WS/scripts/check_config.sh"
 
-step "nama kernel: ${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-MitOff-4k}"
-python3 "$WS/scripts/rename_kernel.py" "$OUT/Image" "${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-MitOff-4k}"
+step "nama kernel: ${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k}"
+python3 "$WS/scripts/rename_kernel.py" "$OUT/Image" "${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k}"
 
 step "fix WiFi: nolkan protected_symbol_exports_count (metode terbukti di HP)"
 [ -f "$OUT/System.map" ] || { echo "FATAL: System.map tidak ada, tidak bisa patch tabel protected export"; exit 1; }

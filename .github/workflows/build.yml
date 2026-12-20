@@ -13,8 +13,8 @@ on:
         default: "58"
       lto:
         type: choice
-        default: "none"
-        options: ["none"]
+        default: "thin"
+        options: ["thin", "none"]
       debug_info:
         type: choice
         default: "none"
@@ -51,8 +51,8 @@ jobs:
       DEBUG_INFO: ${{ inputs.debug_info }}
       FRAGMENT: ${{ inputs.fragment }}
       NAME: Voltaz-Stable-Low
-      KERNEL_NAME: 6.12.58-android16-Voltaz-Stable-Low-MitOff-4k
-      PKG_NAME: Voltaz-Stable-Low-MitOff-root-r${{ github.run_number }}
+      KERNEL_NAME: 6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k
+      PKG_NAME: Voltaz-Stable-Low-Thin-MitOff-root-r${{ github.run_number }}
       KLEAF_CACHE_DIR: ${{ github.workspace }}/kleaf-cache
     steps:
       - uses: actions/checkout@v4

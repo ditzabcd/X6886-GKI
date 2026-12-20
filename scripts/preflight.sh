@@ -5,7 +5,7 @@ set -euo pipefail
 
 WS="${GITHUB_WORKSPACE:-$(pwd)}"
 FRAGMENT="${FRAGMENT:-config/lightweight.fragment}"
-LTO="${LTO:-none}"
+LTO="${LTO:-thin}"
 DEBUG_INFO="${DEBUG_INFO:-none}"
 SRC="$WS/kernel-src"
 OUT="$WS/out"
@@ -43,20 +43,20 @@ done
 ok "alat build tersedia"
 
 # 3. flag bazel valid (kleaf menolak --debug_info individual nilai)
-case "$LTO" in none) ;; *) fail "lto=$LTO ditolak: list mewajibkan LTO=none (CONFIG_LTO_NONE=y)" ;; esac
+case "$LTO" in none|thin) ;; *) fail "lto=$LTO ditolak: hanya none|thin yang diizinkan" ;; esac
 case "$DEBUG_INFO" in none|default) ;; *) fail "debug_info tidak valid: $DEBUG_INFO" ;; esac
 grep -q '^CONFIG_LTO_NONE=y' "$WS/config/baseline-live.config" \
   || fail "baseline config kehilangan CONFIG_LTO_NONE=y"
 if grep -qE '^CONFIG_LTO_CLANG_(THIN|FULL)=y' "$WS/config/baseline-live.config"; then
   fail "baseline config memuat LTO_CLANG thin/full (harus none)"
 fi
-KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-MitOff-4k}"
+KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k}"
 case "$KN" in
   6.12.58-android16-Voltaz-Stable-Low-*-4k) ;;
   *) fail "KERNEL_NAME='$KN' tidak sesuai pola 6.12.58-android16-Voltaz-Stable-Low-<varian>-4k" ;;
 esac
 [ "${#KN}" -le 65 ] || fail "KERNEL_NAME terlalu panjang (${#KN} > 65)"
-ok "lto=none debug_info=$DEBUG_INFO kernel_name=$KN"
+ok "lto=$LTO debug_info=$DEBUG_INFO kernel_name=$KN"
 
 # 4. guard WiFi + hotspot (tidak boleh hilang dari fragment)
 # Config kernel harus STOCK: mengubah MODULE_SIG_PROTECT_LIST lewat config

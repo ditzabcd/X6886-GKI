@@ -33,8 +33,29 @@ fi
 [ -s "$NEW" ] || fail "Image hasil build tidak memuat IKCONFIG (CONFIG_IKCONFIG y?)"
 ok "config diekstrak dari Image ($(wc -l < "$NEW") baris)"
 
-# Perbedaan yang wajar: versi toolchain, nama/versi kernel, dan header komentar.
-ALLOW='^CONFIG_(CC_VERSION_TEXT|CC_VERSION|LD_VERSION|AS_VERSION|CLANG_VERSION|GCC_VERSION|LLD_VERSION|LOCALVERSION|LOCALVERSION_AUTO)=|^# Linux/arm64'
+# LTO boleh berbeda dari baseline hanya sesuai input LTO (default thin), dan
+# tidak boleh mengubah config lain. Pilihan LTO diverifikasi eksplisit di bawah.
+LTO="${LTO:-thin}"
+case "$LTO" in
+  none)
+    grep -q '^CONFIG_LTO_NONE=y$' "$NEW" || fail "LTO=none diminta tapi CONFIG_LTO_NONE tidak y"
+    if grep -qE '^CONFIG_LTO_CLANG_(THIN|FULL)=y$' "$NEW"; then
+      fail "LTO=none tapi LTO_CLANG thin/full aktif"
+    fi
+    ;;
+  thin)
+    grep -q '^CONFIG_LTO_CLANG_THIN=y$' "$NEW" || fail "LTO=thin diminta tapi CONFIG_LTO_CLANG_THIN tidak y"
+    if grep -qE '^CONFIG_LTO_(NONE|CLANG_FULL)=y$' "$NEW"; then
+      fail "LTO=thin tapi LTO_NONE/FULL aktif"
+    fi
+    ;;
+  *) fail "LTO tidak valid: $LTO" ;;
+esac
+ok "pilihan LTO=$LTO terverifikasi di config hasil build"
+
+# Perbedaan yang wajar: versi toolchain, nama/versi kernel, header komentar,
+# dan baris pilihan LTO (sudah diverifikasi di atas).
+ALLOW='^CONFIG_(CC_VERSION_TEXT|CC_VERSION|LD_VERSION|AS_VERSION|CLANG_VERSION|GCC_VERSION|LLD_VERSION|LOCALVERSION|LOCALVERSION_AUTO)=|^CONFIG_LTO(_NONE|_CLANG|_CLANG_THIN|_CLANG_FULL)?=|^# CONFIG_LTO(_NONE|_CLANG|_CLANG_THIN|_CLANG_FULL)? is not set$|^# Linux/arm64'
 
 diff_out=$(diff -u "$BASE" "$NEW" --label baseline --label built || true)
 [ -z "$diff_out" ] && { ok "config IDENTIK dengan baseline"; exit 0; }

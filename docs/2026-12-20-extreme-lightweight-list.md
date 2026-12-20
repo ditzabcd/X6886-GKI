@@ -3,7 +3,9 @@
 Tanggal: 20 Desember 2026. Acuan device live: XOS 16
 `X6886-16.3.0.165SP09(OP007PF001AZ)`, slot `_b`, kernel
 `6.12.58-android16-Voltaz-Stable-Low-MitOff-4k` (rename dari `STABLE` ke
-`Stable`).
+`Stable`). Build baru memakai LTO `thin` (permintaan pengguna 20 Des); nama
+kernel menjadi `6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k` dan ZIP
+`Voltaz-Stable-Low-Thin-MitOff-root-r<run>-X6886-slotB.zip`.
 
 ## Prinsip
 
@@ -34,7 +36,7 @@ Tanggal: 20 Desember 2026. Acuan device live: XOS 16
 | vm.compaction_proactiveness | 0 | 20 | beda; runtime sysctl, tidak diubah |
 | governor | schedutil | `schedutil` (available: sugov_ext conservative powersave performance schedutil) | cocok |
 | thermal | preserve | thermal_zone/cooling_device utuh | tidak diubah |
-| lto | none | `CONFIG_LTO_NONE=y`; thin/full tidak set | cocok; preflight menolak lto != none |
+| lto | none (awal); kini thin | live `CONFIG_LTO_NONE=y`; build baru `CONFIG_LTO_CLANG_THIN=y` | diubah ke thin atas permintaan pengguna; config lain tetap baseline |
 | mitigations | preserve current | `cpu_mitigations=0` (MitOff) live | dipertahankan |
 | wifi/hotspot | preserve | `rfkill/cfg80211/mac80211/wlan_drv_gen4m_6789` live | fix `protected_symbol_exports_count=0` |
 | kernel config | preserve GKI/KSU | config identik baseline; `CONFIG_VOIDZMOUNT=y` | cocok |
@@ -43,8 +45,11 @@ Tanggal: 20 Desember 2026. Acuan device live: XOS 16
 
 - Nama project/kernel: `Voltaz-Stable-Low`; kernel release
   `6.12.58-android16-Voltaz-Stable-Low-MitOff-4k` (pola `-4k`).
-- `LTO=none` dikunci di workflow + preflight (`CONFIG_LTO_NONE=y`, thin/full
-  ditolak).
+- LTO default `thin` di workflow + preflight (opsi `none` tersedia); `check_config.sh`
+  memverifikasi pilihan LTO sesuai input dan hanya mengizinkan baris LTO yang
+  berbeda dari baseline, config lain tetap harus identik. Catatan: `none` tetap
+  paling cepat/hemat RAM; `thin` lebih cepat/hemat daripada `full`, bukan
+  dibanding `none`.
 - MitOff (`cpu_mitigations=0`) dan fix WiFi/hotspot
   (`protected_symbol_exports_count=0`) tetap diterapkan seperti build yang
   terbukti boot.

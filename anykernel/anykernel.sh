@@ -3,7 +3,7 @@
 ## osm0sis @ xda-developers
 
 properties() { '
-kernel.string=Voltaz-STABLE-Low (X6886, android16-6.12)
+kernel.string=Voltaz-Stable-Low (X6886, android16-6.12)
 do.devicecheck=1
 do.modules=0
 do.systemless=0

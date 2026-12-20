@@ -14,7 +14,7 @@ on:
       lto:
         type: choice
         default: "none"
-        options: ["none", "thin", "full"]
+        options: ["none"]
       debug_info:
         type: choice
         default: "none"
@@ -50,8 +50,9 @@ jobs:
       LTO: ${{ inputs.lto }}
       DEBUG_INFO: ${{ inputs.debug_info }}
       FRAGMENT: ${{ inputs.fragment }}
-      NAME: Voltaz-STABLE-Low
-      KERNEL_NAME: 6.12.58-android16-Voltaz-STABLE-Low-MitOff-4k
+      NAME: Voltaz-Stable-Low
+      KERNEL_NAME: 6.12.58-android16-Voltaz-Stable-Low-MitOff-4k
+      PKG_NAME: Voltaz-Stable-Low-MitOff-root-r${{ github.run_number }}
       KLEAF_CACHE_DIR: ${{ github.workspace }}/kleaf-cache
     steps:
       - uses: actions/checkout@v4
@@ -188,7 +189,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## Voltaz-STABLE-Low"
+            echo "## Voltaz-Stable-Low"
             echo ""
             echo "| item | nilai |"
             echo "| --- | --- |"
@@ -211,7 +212,7 @@ jobs:
         if: ${{ steps.package.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Voltaz-STABLE-Low
+          name: Voltaz-Stable-Low-r${{ github.run_number }}
           path: |
             out/*.zip
             out/*.sha256
@@ -227,7 +228,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="build-$(date -u +%Y%m%d-%H%M%S)"
+          TS="$(date -u +%Y%m%d-%H%M%S)"
+          TAG="build-r${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-${TS}"
+          ZIP_NAME="$(basename out/*.zip)"
+          ZIP_SHA="$(sha256sum out/*.zip | awk '{print $1}')"
           gh release create "$TAG" out/*.zip out/*.sha256 \
-            --repo "$GITHUB_REPOSITORY" --title "Voltaz-STABLE-Low $TAG" \
-            --notes "ACK: $ACK_REF | sublevel: $EXPECT_SUB | lto: $LTO | debug_info: $DEBUG_INFO | fragment: $FRAGMENT"
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Voltaz-Stable-Low build #${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT}, ${TS})" \
+            --notes "Voltaz-Stable-Low | Build #${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT}) | commit ${GITHUB_SHA:0:7}
+          Kernel: ${KERNEL_NAME}
+          ZIP: ${ZIP_NAME}
+          SHA-256 ZIP: ${ZIP_SHA}
+          ACK: ${ACK_REF} | sublevel: ${EXPECT_SUB} | lto: ${LTO} | debug_info: ${DEBUG_INFO} | fragment: ${FRAGMENT}
+          Root: KernelSU ramdisk (boot-base/ramdisk-ksu.lz4) | VoidZMount: CONFIG_VOIDZMOUNT=y | WiFi/hotspot fix + MitOff"

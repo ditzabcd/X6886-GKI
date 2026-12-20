@@ -1,4 +1,4 @@
-# Voltaz-STABLE-Low (MitOff) — X6886
+# Voltaz-Stable-Low (MitOff) — X6886
 
 Build GKI `android16-6.12` (ACK) untuk Infinix X6886 (MT6789), XOS 16
 `X6886-16.3.0.165SP09(OP007PF001AZ)`, slot B. Build hanya di GitHub Actions
@@ -9,7 +9,7 @@ Build GKI `android16-6.12` (ACK) untuk Infinix X6886 (MT6789), XOS 16
 | Path | Fungsi |
 | --- | --- |
 | `.github/workflows/build.yml` | workflow_dispatch: sync ACK → integrasi VoidZMount → bazel → patch terbukti → ZIP recovery dd boot_b slot B + release |
-| `scripts/build.sh` | langkah build (dipanggil workflow): compile → gate config → rename `6.12.58-android16-Voltaz-STABLE-Low-MitOff-4k` → patch WiFi (`protected_symbol_exports_count=0`) → patch `cpu_mitigations=0` |
+| `scripts/build.sh` | langkah build (dipanggil workflow): compile → gate config → rename `6.12.58-android16-Voltaz-Stable-Low-MitOff-4k` → patch WiFi (`protected_symbol_exports_count=0`) → patch `cpu_mitigations=0` |
 | `scripts/package.sh` | rakit `out/boot_b.img` + ZIP recovery dd (`META-INF` + `boot_b.img`), validasi, sha256 |
 | `scripts/mk_boot_img.py` | rakit boot_b image: header v4 + kernel LZ4-legacy + ramdisk KSU page-aligned |
 | `boot-base/header.bin`, `boot-base/ramdisk-ksu.lz4` | template header + ramdisk KernelSU dari image yang terbukti boot + root di HP |
@@ -57,23 +57,23 @@ peringatan.
 
 Actions → `build-gki` → Run workflow. Default: `common-android16-6.12-2025-12`,
 sublevel `58`, `lto=none`, `debug_info=none`, `config/lightweight.fragment`.
-Hasil: `Voltaz-STABLE-Low-MitOff-root-X6886-slotB.zip` (+ `.sha256`, custom
+Hasil: `Voltaz-Stable-Low-MitOff-root-X6886-slotB.zip` (+ `.sha256`, custom
 flashable recovery: dd `boot_b.img` ke `boot_b` slot B, berisi kernel
-`6.12.58-android16-Voltaz-STABLE-Low-MitOff-4k` + ramdisk KernelSU root),
+`6.12.58-android16-Voltaz-Stable-Low-MitOff-4k` + ramdisk KernelSU root),
 `boot_b.img` (+ `.sha256`), `Image` (+ `.sha256`), `System.map`, `bazel.log`.
 
 Tweak yang disamakan dengan yang terbukti di HP: nama
-`6.12.58-android16-Voltaz-STABLE-Low-MitOff-4k`, WiFi/hotspot
+`6.12.58-android16-Voltaz-Stable-Low-MitOff-4k`, WiFi/hotspot
 (`protected_symbol_exports_count=0`), `cpu_mitigations=0` (MitOff), ramdisk
 KernelSU page-aligned (`0x12ea000`), VoidZMount built-in, config stock.
 
 ## Flash (manual, user)
 
-Recovery TWRP: install `Voltaz-STABLE-Low-MitOff-root-X6886-slotB.zip`
+Recovery TWRP: install `Voltaz-Stable-Low-MitOff-root-X6886-slotB.zip`
 (dd `boot_b.img` ke `boot_b`, hanya slot `_b`, cek ukuran eksak). Jangan pakai
 AnyKernel3 (recovery X6886 tidak punya `magiskboot`; paket AK3 dihapus, cukup
 ZIP dd). Rollback: ZIP
-`Voltaz-STABLE-Low-X6886-slotB.zip` atau restore backup via Antumbra DA.
+`Voltaz-Stable-Low-X6886-slotB.zip` atau restore backup via Antumbra DA.
 
 ## Rollback
 

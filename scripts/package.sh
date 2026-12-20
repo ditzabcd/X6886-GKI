@@ -9,7 +9,7 @@ set -euo pipefail
 WS="${GITHUB_WORKSPACE:-$(pwd)}"
 SRC="$WS/kernel-src"
 OUT="$WS/out"
-PKG_NAME="${PKG_NAME:-Voltaz-STABLE-Low-MitOff-root}"
+PKG_NAME="${PKG_NAME:-Voltaz-Stable-Low-MitOff-root}"
 BASE="$WS/boot-base"
 PKG="$WS/packaging"
 

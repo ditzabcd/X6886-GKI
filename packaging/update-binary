@@ -8,7 +8,7 @@ if [ "$SLOT" != "_b" ]; then
   ui_print "Slot aktif $SLOT, zip ini hanya untuk slot _b. Batal."
   exit 1
 fi
-ui_print "Voltaz-STABLE-Low: ekstrak boot_b.img..."
+ui_print "Voltaz-Stable-Low: ekstrak boot_b.img..."
 rm -f /tmp/boot_b.img
 unzip -p "$ZIP" boot_b.img > /tmp/boot_b.img 2>/dev/null || busybox unzip -p "$ZIP" boot_b.img > /tmp/boot_b.img
 SZ=$(wc -c < /tmp/boot_b.img)

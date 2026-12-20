@@ -1,4 +1,4 @@
-# X6886-GKI :: v3 — Voltaz-STABLE-Low
+# X6886-GKI :: v3 — Voltaz-Stable-Low
 # Dipasang lewat `pre_defconfig_fragments` (gki_defconfig tidak disentuh).
 #
 # Audit read-only: docs/2026-12-19-audit-voltaz-stable-low.md

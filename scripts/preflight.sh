@@ -17,7 +17,8 @@ ok()   { printf '[preflight][ok] %s\n' "$*"; }
 # 1. struktur proyek
 for f in "$WS/$FRAGMENT" "$WS/anykernel/anykernel.sh" \
          "$WS/scripts/build.sh" "$WS/scripts/package.sh" \
-         "$WS/scripts/rename_kernel.py" "$WS/scripts/integrate-voidzmount.sh"; do
+         "$WS/scripts/rename_kernel.py" "$WS/scripts/integrate-voidzmount.sh" \
+         "$WS/scripts/patch_mitigations.py"; do
   [ -f "$f" ] || fail "file wajib hilang: $f"
 done
 ok "struktur proyek lengkap"
@@ -50,7 +51,9 @@ grep -q 'scripts/check_config.sh' "$WS/scripts/build.sh" \
   || fail "scripts/build.sh tidak memverifikasi config vs baseline"
 grep -qE '^CONFIG_VOIDZMOUNT=y' "$WS/$FRAGMENT" \
   || fail "$FRAGMENT kehilangan CONFIG_VOIDZMOUNT=y"
-ok "guard WiFi/hotspot + VoidZMount ada"
+grep -q 'scripts/patch_mitigations.py' "$WS/scripts/build.sh" \
+  || fail "scripts/build.sh tidak memanggil patch_mitigations.py (mitigations=off)"
+ok "guard WiFi/hotspot + VoidZMount + MitOff ada"
 
 # 4b. patch_cmdline dilarang: pernah bikin bootloop di X6886 (19 Des).
 if grep -qE '^\s*patch_cmdline' "$WS/anykernel/anykernel.sh"; then

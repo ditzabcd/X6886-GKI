@@ -51,6 +51,7 @@ jobs:
       DEBUG_INFO: ${{ inputs.debug_info }}
       FRAGMENT: ${{ inputs.fragment }}
       NAME: Voltaz-STABLE-Low
+      KERNEL_NAME: 6.12.58-android16-Voltaz-STABLE-Low-MitOff-4k
     steps:
       - uses: actions/checkout@v4
 

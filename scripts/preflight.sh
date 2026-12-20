@@ -5,7 +5,7 @@ set -euo pipefail
 
 WS="${GITHUB_WORKSPACE:-$(pwd)}"
 FRAGMENT="${FRAGMENT:-config/lightweight.fragment}"
-LTO="${LTO:-thin}"
+LTO="${LTO:-none}"
 DEBUG_INFO="${DEBUG_INFO:-none}"
 SRC="$WS/kernel-src"
 OUT="$WS/out"
@@ -44,14 +44,20 @@ done
 ok "alat build tersedia"
 
 # 3. flag bazel valid (kleaf menolak --debug_info individual nilai)
-case "$LTO" in none|thin) ;; *) fail "lto=$LTO ditolak: hanya none|thin yang diizinkan" ;; esac
+case "$LTO" in
+  none) ;;
+  thin)
+    fail "lto=thin tidak didukung di ACK android16-6.12: CONFIG_RUST bergantung pada !LTO saat DEBUG_INFO_BTF=y, sehingga rust_binder.ko tidak dibangun dan build gagal setelah ~50 menit. Pakai lto=none (terbukti boot + lebih cepat)."
+    ;;
+  *) fail "lto=$LTO ditolak: hanya none yang diizinkan" ;;
+esac
 case "$DEBUG_INFO" in none|default) ;; *) fail "debug_info tidak valid: $DEBUG_INFO" ;; esac
 grep -q '^CONFIG_LTO_NONE=y' "$WS/config/baseline-live.config" \
   || fail "baseline config kehilangan CONFIG_LTO_NONE=y"
 if grep -qE '^CONFIG_LTO_CLANG_(THIN|FULL)=y' "$WS/config/baseline-live.config"; then
   fail "baseline config memuat LTO_CLANG thin/full (harus none)"
 fi
-KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k}"
+KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-MitOff-4k}"
 case "$KN" in
   6.12.58-android16-Voltaz-Stable-Low-*-4k) ;;
   *) fail "KERNEL_NAME='$KN' tidak sesuai pola 6.12.58-android16-Voltaz-Stable-Low-<varian>-4k" ;;

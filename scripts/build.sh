@@ -6,7 +6,7 @@ set -euo pipefail
 WS="${GITHUB_WORKSPACE:-$(pwd)}"
 ACK_REF="${ACK_REF:-common-android16-6.12-2025-12}"
 EXPECT_SUB="${EXPECT_SUB:-58}"
-LTO="${LTO:-thin}"
+LTO="${LTO:-none}"
 DEBUG_INFO="${DEBUG_INFO:-none}"
 FRAGMENT="${FRAGMENT:-config/lightweight.fragment}"
 SRC="$WS/kernel-src"
@@ -73,10 +73,10 @@ DBG=""
 ok=0
 LOG="$OUT/bazel.log"
 for flags in \
-  "--config=fast --lto=$LTO $DBG $CACHE_FLAG --disk_cache=$DISK_CACHE" \
-  "--config=fast --lto=$LTO $DBG $CACHE_FLAG" \
-  "--config=fast --lto=$LTO $CACHE_FLAG" \
-  "--config=fast $CACHE_FLAG"
+  "--config=fast --lto=$LTO $DBG $CACHE_FLAG --disk_cache=$DISK_CACHE --verbose_failures" \
+  "--config=fast --lto=$LTO $DBG $CACHE_FLAG --verbose_failures" \
+  "--config=fast --lto=$LTO $CACHE_FLAG --verbose_failures" \
+  "--config=fast $CACHE_FLAG --verbose_failures"
 do
   echo "--> tools/bazel build $flags //common:kernel_aarch64"
   t0=$SECONDS
@@ -94,9 +94,9 @@ do
     sed -n '/Symbols missing from the ksymtab/,+20p' "$LOG"
     exit 1
   fi
-  if grep -qE "actual '[^']*', expected" "$LOG"; then
+  if grep -qE '^ERROR: .*actual .*, expected' "$LOG"; then
     echo "FATAL(CONFIG): fragment bentrok dengan gki_defconfig:"
-    grep -E "actual '[^']*', expected" "$LOG" | head -20
+    grep -E '^ERROR: .*actual .*, expected' "$LOG" | head -20
     exit 1
   fi
 done
@@ -125,8 +125,8 @@ step "verifikasi default VM di Image (dirty_background_ratio=5, dirty_ratio=15, 
 [ -f "$OUT/System.map" ] || { echo "FATAL: System.map tidak ada, tidak bisa verifikasi default VM"; exit 1; }
 python3 "$WS/scripts/patch_vm_defaults.py" --verify "$OUT/Image" "$OUT/System.map"
 
-step "nama kernel: ${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k}"
-python3 "$WS/scripts/rename_kernel.py" "$OUT/Image" "${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k}"
+step "nama kernel: ${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-MitOff-4k}"
+python3 "$WS/scripts/rename_kernel.py" "$OUT/Image" "${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-MitOff-4k}"
 
 step "fix WiFi: nolkan protected_symbol_exports_count (metode terbukti di HP)"
 [ -f "$OUT/System.map" ] || { echo "FATAL: System.map tidak ada, tidak bisa patch tabel protected export"; exit 1; }

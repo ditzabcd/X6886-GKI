@@ -35,7 +35,7 @@ ok "config diekstrak dari Image ($(wc -l < "$NEW") baris)"
 
 # LTO boleh berbeda dari baseline hanya sesuai input LTO (default thin), dan
 # tidak boleh mengubah config lain. Pilihan LTO diverifikasi eksplisit di bawah.
-LTO="${LTO:-thin}"
+LTO="${LTO:-none}"
 case "$LTO" in
   none)
     grep -q '^CONFIG_LTO_NONE=y$' "$NEW" || fail "LTO=none diminta tapi CONFIG_LTO_NONE tidak y"

@@ -3,9 +3,11 @@
 Tanggal: 20 Desember 2026. Acuan device live: XOS 16
 `X6886-16.3.0.165SP09(OP007PF001AZ)`, slot `_b`, kernel
 `6.12.58-android16-Voltaz-Stable-Low-MitOff-4k` (rename dari `STABLE` ke
-`Stable`). Build baru memakai LTO `thin` (permintaan pengguna 20 Des); nama
-kernel menjadi `6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k` dan ZIP
-`Voltaz-Stable-Low-Thin-MitOff-root-r<run>-X6886-slotB.zip`.
+`Stable`). Build aktif memakai LTO `none` (proven boot, paling cepat); LTO
+`thin` dicoba 20 Des dan gagal karena `CONFIG_RUST` bergantung pada `!LTO` saat
+`DEBUG_INFO_BTF=y` -> `rust_binder.ko` tidak dibangun. Nama kernel
+`6.12.58-android16-Voltaz-Stable-Low-MitOff-4k` dan ZIP
+`Voltaz-Stable-Low-MitOff-root-r<run>-X6886-slotB.zip`.
 
 ## Prinsip
 
@@ -37,7 +39,7 @@ kernel menjadi `6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k` dan ZIP
 | TCP congestion default | bbr | `cubic` default kernel (BBR built-in `CONFIG_TCP_CONG_BBR=y`; vendor init menulis `bic` tapi `CONFIG_TCP_CONG_BIC` tidak ada) | ditambahkan di build baru: default kernel BBR (`CONFIG_DEFAULT_BBR=y`, `CONFIG_DEFAULT_TCP_CONG="bbr"`) |
 | governor | schedutil | `schedutil` (available: sugov_ext conservative powersave performance schedutil) | cocok |
 | thermal | preserve | thermal_zone/cooling_device utuh | tidak diubah |
-| lto | none (awal); kini thin | live `CONFIG_LTO_NONE=y`; build baru `CONFIG_LTO_CLANG_THIN=y` | diubah ke thin atas permintaan pengguna; config lain tetap baseline |
+| lto | none | live `CONFIG_LTO_NONE=y` | `thin` gagal build (RUST+BTF), kembali ke `none` yang terbukti boot |
 | mitigations | preserve current | `cpu_mitigations=0` (MitOff) live | dipertahankan |
 | wifi/hotspot | preserve | `rfkill/cfg80211/mac80211/wlan_drv_gen4m_6789` live | fix `protected_symbol_exports_count=0` |
 | kernel config | preserve GKI/KSU | config identik baseline; `CONFIG_VOIDZMOUNT=y` | cocok |
@@ -46,11 +48,11 @@ kernel menjadi `6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k` dan ZIP
 
 - Nama project/kernel: `Voltaz-Stable-Low`; kernel release
   `6.12.58-android16-Voltaz-Stable-Low-MitOff-4k` (pola `-4k`).
-- LTO default `thin` di workflow + preflight (opsi `none` tersedia); `check_config.sh`
+- LTO `none` di workflow + preflight (opsi `thin` ditolak cepat); `check_config.sh`
   memverifikasi pilihan LTO sesuai input dan hanya mengizinkan baris LTO yang
-  berbeda dari baseline, config lain tetap harus identik. Catatan: `none` tetap
-  paling cepat/hemat RAM; `thin` lebih cepat/hemat daripada `full`, bukan
-  dibanding `none`.
+  berbeda dari baseline, config lain tetap harus identik kecuali delta
+  zram/TCP di bawah. Catatan: `none` paling cepat/hemat RAM; `thin` lebih cepat/
+  hemat daripada `full`, tetapi tidak didukung bersama RUST+BTF di ACK ini.
 - MitOff (`cpu_mitigations=0`) dan fix WiFi/hotspot
   (`protected_symbol_exports_count=0`) tetap diterapkan seperti build yang
   terbukti boot.

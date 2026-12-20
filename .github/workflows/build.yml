@@ -13,8 +13,8 @@ on:
         default: "58"
       lto:
         type: choice
-        default: "thin"
-        options: ["thin", "none"]
+        default: "none"
+        options: ["none"]
       debug_info:
         type: choice
         default: "none"
@@ -51,8 +51,8 @@ jobs:
       DEBUG_INFO: ${{ inputs.debug_info }}
       FRAGMENT: ${{ inputs.fragment }}
       NAME: Voltaz-Stable-Low
-      KERNEL_NAME: 6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k
-      PKG_NAME: Voltaz-Stable-Low-Thin-MitOff-root-r${{ github.run_number }}
+      KERNEL_NAME: 6.12.58-android16-Voltaz-Stable-Low-MitOff-4k
+      PKG_NAME: Voltaz-Stable-Low-MitOff-root-r${{ github.run_number }}
       KLEAF_CACHE_DIR: ${{ github.workspace }}/kleaf-cache
     steps:
       - uses: actions/checkout@v4
@@ -104,8 +104,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.bazel_disk_cache
-          key: bazeldc-${{ inputs.ack_ref }}-${{ hashFiles('config/lightweight.fragment') }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ hashFiles('scripts/**','anykernel/**','VoidZMount/src/**') }}
+          key: bazeldc-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.sha }}
           restore-keys: |
+            bazeldc-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-
             bazeldc-${{ inputs.ack_ref }}-${{ inputs.lto }}-
             bazeldc-${{ inputs.ack_ref }}-
 
@@ -114,7 +115,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: kleaf-cache
-          key: kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ hashFiles('scripts/build.sh','scripts/integrate-voidzmount.sh','scripts/rename_kernel.py','scripts/patch_protected.py','scripts/patch_mitigations.py','scripts/patch_vm_defaults.py','config/lightweight.fragment','VoidZMount/src/**') }}
+          # Key unik per commit; restore-keys mengambil cache incremental
+          # terbaru (termasuk cache parsial dari run yang gagal).
+          key: kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.sha }}
           restore-keys: |
             kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-
             kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-
@@ -134,12 +137,14 @@ jobs:
           echo "COMPILE_SEC=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
 
       - name: Simpan cache build incremental (kleaf --cache_dir)
-        if: ${{ steps.compile.outcome == 'success' }}
+        # Simpan walau compile gagal: output action yang sudah selesai tetap
+        # dipakai run berikutnya (bazel/kleaf cache content-addressed).
+        if: always()
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: kleaf-cache
-          key: ${{ steps.kleaf_cache.outputs.cache-primary-key }}
+          key: kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Statistik cache build incremental
         if: always()
@@ -183,7 +188,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ~/.bazel_disk_cache
-          key: bazeldc-${{ inputs.ack_ref }}-${{ hashFiles('config/lightweight.fragment') }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ hashFiles('scripts/**','anykernel/**','VoidZMount/src/**') }}
+          key: bazeldc-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Ringkasan build
         if: always()

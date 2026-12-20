@@ -9,7 +9,7 @@ Build GKI `android16-6.12` (ACK) untuk Infinix X6886 (MT6789), XOS 16
 | Path | Fungsi |
 | --- | --- |
 | `.github/workflows/build.yml` | workflow_dispatch: sync ACK → integrasi VoidZMount → bazel → patch terbukti → ZIP recovery dd boot_b slot B + release |
-| `scripts/build.sh` | langkah build (dipanggil workflow): patch VM defaults → compile → gate config → verifikasi VM defaults → rename `6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k` → patch WiFi (`protected_symbol_exports_count=0`) → patch `cpu_mitigations=0` |
+| `scripts/build.sh` | langkah build (dipanggil workflow): patch VM defaults → compile (`--verbose_failures`) → gate config → verifikasi VM defaults → rename `6.12.58-android16-Voltaz-Stable-Low-MitOff-4k` → patch WiFi (`protected_symbol_exports_count=0`) → patch `cpu_mitigations=0` |
 | `scripts/patch_vm_defaults.py` | patch source default `dirty_background_ratio=5`, `dirty_ratio=15`, `compaction_proactiveness=0` + verifikasi nilainya di `Image` |
 | `scripts/package.sh` | rakit `out/boot_b.img` + ZIP recovery dd (`META-INF` + `boot_b.img`), validasi, sha256 |
 | `scripts/mk_boot_img.py` | rakit boot_b image: header v4 + kernel LZ4-legacy + ramdisk KSU page-aligned |
@@ -52,19 +52,23 @@ Cache: `actions/cache` menyimpan `kernel-src` (repo sync ~12 menit dilewati),
 `~/.bazel_disk_cache` (`--disk_cache`, hit parsial antar run via `restore-keys`),
 dan `kleaf-cache` untuk `--cache_dir` kleaf (`--config=fast`/local, menyimpan
 `$OUT_DIR` kernel di luar `kernel-src`; ini yang mempercepat warm build).
-ccache tidak dipakai karena kleaf hermetic; `--cache_dir` adalah mekanisme
-cache resmi kleaf. Kuota cache repo 10 GB; kalau lewat, GitHub cuma memberi
-peringatan.
+Key cache incremental memakai prefix stabil per ACK/LTO/debug + suffix unik per
+run, jadi cache parsial tetap disimpan walau compile gagal dan run berikutnya
+mengambil cache terbaru lewat `restore-keys`. ccache tidak dipakai karena kleaf
+hermetic; `--cache_dir` adalah mekanisme cache resmi kleaf. Kuota cache repo
+10 GB; kalau lewat, GitHub cuma memberi peringatan.
 
 Actions → `build-gki` → Run workflow. Default: `common-android16-6.12-2025-12`,
-sublevel `58`, `lto=thin` (default; opsi `none` masih tersedia), `debug_info=none`, `config/lightweight.fragment`.
-Hasil: `Voltaz-Stable-Low-Thin-MitOff-root-r<run>-X6886-slotB.zip` (+ `.sha256`, custom
+sublevel `58`, `lto=none` (satu-satunya opsi; LTO `thin` tidak didukung karena
+`CONFIG_RUST` bergantung pada `!LTO` saat `DEBUG_INFO_BTF=y` sehingga
+`rust_binder.ko` tidak dibangun dan build gagal setelah ~50 menit), `debug_info=none`, `config/lightweight.fragment`.
+Hasil: `Voltaz-Stable-Low-MitOff-root-r<run>-X6886-slotB.zip` (+ `.sha256`, custom
 flashable recovery: dd `boot_b.img` ke `boot_b` slot B, berisi kernel
-`6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k` + ramdisk KernelSU root),
+`6.12.58-android16-Voltaz-Stable-Low-MitOff-4k` + ramdisk KernelSU root),
 `boot_b.img` (+ `.sha256`), `Image` (+ `.sha256`), `System.map`, `bazel.log`.
 
 Tweak yang disamakan dengan yang terbukti di HP: nama
-`6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k`, WiFi/hotspot
+`6.12.58-android16-Voltaz-Stable-Low-MitOff-4k`, WiFi/hotspot
 (`protected_symbol_exports_count=0`), `cpu_mitigations=0` (MitOff), ramdisk
 KernelSU page-aligned (`0x12ea000`), VoidZMount built-in, config stock.
 Delta disetujui pengguna (20 Des): zram default LZ4, TCP default BBR,
@@ -72,7 +76,7 @@ Delta disetujui pengguna (20 Des): zram default LZ4, TCP default BBR,
 
 ## Flash (manual, user)
 
-Recovery TWRP: install `Voltaz-Stable-Low-Thin-MitOff-root-r<run>-X6886-slotB.zip`
+Recovery TWRP: install `Voltaz-Stable-Low-MitOff-root-r<run>-X6886-slotB.zip`
 (dd `boot_b.img` ke `boot_b`, hanya slot `_b`, cek ukuran eksak). Jangan pakai
 AnyKernel3 (recovery X6886 tidak punya `magiskboot`; paket AK3 dihapus, cukup
 ZIP dd). Rollback: ZIP

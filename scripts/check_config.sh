@@ -70,11 +70,12 @@ ok "delta disetujui terverifikasi: zram=LZ4, TCP default=BBR"
 diff_out=$(diff -u "$BASE" "$NEW" --label baseline --label built || true)
 [ -z "$diff_out" ] && { ok "config IDENTIK dengan baseline"; exit 0; }
 
-bad=$(printf '%s\n' "$diff_out" | grep -E '^[+-]' | grep -vE '^(---|\+\+\+)' | grep -vE "^[+-]${ALLOW}" || true)
+bad=$(printf '%s\n' "$diff_out" | grep -E '^[+-]' | grep -vE '^(---|\+\+\+)' | \
+  awk -v allow="$ALLOW" '{ body=substr($0,2); if (body !~ allow) print $0 }' || true)
 count_bad=$(printf '%s' "$bad" | grep -c '^' || true)
 
 if [ -n "$bad" ] && [ "$count_bad" -gt 0 ]; then
-  printf '%s\n' "$diff_out" | grep -E '^[+-]' | grep -vE '^(---|\+\+\+)' | head -40
+  printf '%s\n' "$bad" | head -40
   fail "$count_bad baris config beda dari baseline -> risiko gagal boot; kembalikan ke stock"
 fi
 ok "config sama dengan baseline (hanya versi/nama yang beda)"

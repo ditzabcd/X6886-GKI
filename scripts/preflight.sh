@@ -5,7 +5,7 @@ set -euo pipefail
 
 WS="${GITHUB_WORKSPACE:-$(pwd)}"
 FRAGMENT="${FRAGMENT:-config/lightweight.fragment}"
-LTO="${LTO:-none}"
+LTO="${LTO:-thin}"
 DEBUG_INFO="${DEBUG_INFO:-none}"
 SRC="$WS/kernel-src"
 OUT="$WS/out"
@@ -47,9 +47,12 @@ ok "alat build tersedia"
 case "$LTO" in
   none) ;;
   thin)
-    fail "lto=thin tidak didukung di ACK android16-6.12: CONFIG_RUST bergantung pada !LTO saat DEBUG_INFO_BTF=y, sehingga rust_binder.ko tidak dibangun dan build gagal setelah ~50 menit. Pakai lto=none (terbukti boot + lebih cepat)."
+    # Thin + BTF mematikan CONFIG_RUST -> wajib dummy rust_binder + fallback
+    # ashmem C, dan ABI CFI/modversions harus tetap y.
+    grep -q '^CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m$' "$WS/$FRAGMENT" \
+      || fail "$FRAGMENT wajib memuat CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m untuk LTO thin (RUST mati karena BTF+LTO)"
     ;;
-  *) fail "lto=$LTO ditolak: hanya none yang diizinkan" ;;
+  *) fail "lto=$LTO ditolak: hanya none|thin yang diizinkan" ;;
 esac
 case "$DEBUG_INFO" in none|default) ;; *) fail "debug_info tidak valid: $DEBUG_INFO" ;; esac
 grep -q '^CONFIG_LTO_NONE=y' "$WS/config/baseline-live.config" \
@@ -57,7 +60,7 @@ grep -q '^CONFIG_LTO_NONE=y' "$WS/config/baseline-live.config" \
 if grep -qE '^CONFIG_LTO_CLANG_(THIN|FULL)=y' "$WS/config/baseline-live.config"; then
   fail "baseline config memuat LTO_CLANG thin/full (harus none)"
 fi
-KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-MitOff-4k}"
+KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k}"
 case "$KN" in
   6.12.58-android16-Voltaz-Stable-Low-*-4k) ;;
   *) fail "KERNEL_NAME='$KN' tidak sesuai pola 6.12.58-android16-Voltaz-Stable-Low-<varian>-4k" ;;
@@ -95,6 +98,10 @@ grep -q '^# CONFIG_DEFAULT_CUBIC is not set$' "$WS/$FRAGMENT" \
   || fail "$FRAGMENT harus mematikan CONFIG_DEFAULT_CUBIC"
 grep -q '^CONFIG_DEFAULT_TCP_CONG="bbr"$' "$WS/$FRAGMENT" \
   || fail "$FRAGMENT kehilangan CONFIG_DEFAULT_TCP_CONG=\"bbr\""
+grep -q '^CONFIG_CFI_ICALL_NORMALIZE_INTEGERS=y$' "$WS/$FRAGMENT" \
+  || fail "$FRAGMENT kehilangan CONFIG_CFI_ICALL_NORMALIZE_INTEGERS=y (ABI CFI)"
+grep -q '^CONFIG_EXTENDED_MODVERSIONS=y$' "$WS/$FRAGMENT" \
+  || fail "$FRAGMENT kehilangan CONFIG_EXTENDED_MODVERSIONS=y (ABI modul)"
 grep -q 'scripts/patch_vm_defaults.py' "$WS/scripts/build.sh" \
   || fail "scripts/build.sh tidak memanggil patch_vm_defaults.py (VM defaults tidak diterapkan)"
 grep -q 'scripts/patch_mitigations.py' "$WS/scripts/build.sh" \

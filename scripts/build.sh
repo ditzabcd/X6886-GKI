@@ -6,7 +6,7 @@ set -euo pipefail
 WS="${GITHUB_WORKSPACE:-$(pwd)}"
 ACK_REF="${ACK_REF:-common-android16-6.12-2025-12}"
 EXPECT_SUB="${EXPECT_SUB:-58}"
-LTO="${LTO:-none}"
+LTO="${LTO:-thin}"
 DEBUG_INFO="${DEBUG_INFO:-none}"
 FRAGMENT="${FRAGMENT:-config/lightweight.fragment}"
 SRC="$WS/kernel-src"
@@ -43,7 +43,7 @@ grep -q '^PATCHLEVEL = 12$' common/Makefile || { echo "FATAL: bukan 6.12"; exit 
 step "integrasi VoidZMount (pin dab7642, source verbatim)"
 sh "$WS/scripts/integrate-voidzmount.sh" "$SRC" "$WS/VoidZMount/src"
 
-step "default VM: dirty_background_ratio=5, dirty_ratio=15, compaction_proactiveness=0"
+step "default VM: dirty_background_ratio=5, dirty_ratio=15, compaction_proactiveness=0, swappiness=45"
 python3 "$WS/scripts/patch_vm_defaults.py" "$SRC"
 
 step "fragment config: $FRAGMENT (pre_defconfig_fragments, gki_defconfig tidak disentuh)"
@@ -121,12 +121,14 @@ cp "${IMG%/Image}/System.map" "$OUT/System.map" 2>/dev/null || true
 step "cek config vs baseline yang terbukti boot (config/baseline-live.config)"
 bash "$WS/scripts/check_config.sh"
 
-step "verifikasi default VM di Image (dirty_background_ratio=5, dirty_ratio=15, compaction_proactiveness=0)"
+step "verifikasi default VM di Image (dirty_background_ratio=5, dirty_ratio=15, compaction_proactiveness=0, swappiness=45)"
 [ -f "$OUT/System.map" ] || { echo "FATAL: System.map tidak ada, tidak bisa verifikasi default VM"; exit 1; }
 python3 "$WS/scripts/patch_vm_defaults.py" --verify "$OUT/Image" "$OUT/System.map"
 
-step "nama kernel: ${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-MitOff-4k}"
-python3 "$WS/scripts/rename_kernel.py" "$OUT/Image" "${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-MitOff-4k}"
+VAR="MitOff"; [ "$LTO" = "thin" ] && VAR="Thin-MitOff"
+KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-${VAR}-4k}"
+step "nama kernel: $KN"
+python3 "$WS/scripts/rename_kernel.py" "$OUT/Image" "$KN"
 
 step "fix WiFi: nolkan protected_symbol_exports_count (metode terbukti di HP)"
 [ -f "$OUT/System.map" ] || { echo "FATAL: System.map tidak ada, tidak bisa patch tabel protected export"; exit 1; }

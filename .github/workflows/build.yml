@@ -13,8 +13,8 @@ on:
         default: "58"
       lto:
         type: choice
-        default: "none"
-        options: ["none"]
+        default: "thin"
+        options: ["thin", "none"]
       debug_info:
         type: choice
         default: "none"
@@ -51,8 +51,8 @@ jobs:
       DEBUG_INFO: ${{ inputs.debug_info }}
       FRAGMENT: ${{ inputs.fragment }}
       NAME: Voltaz-Stable-Low
-      KERNEL_NAME: 6.12.58-android16-Voltaz-Stable-Low-MitOff-4k
-      PKG_NAME: Voltaz-Stable-Low-MitOff-root-r${{ github.run_number }}
+      KERNEL_NAME: 6.12.58-android16-Voltaz-Stable-Low-${{ inputs.lto == 'thin' && 'Thin-MitOff' || 'MitOff' }}-4k
+      PKG_NAME: Voltaz-Stable-Low-${{ inputs.lto == 'thin' && 'Thin-MitOff' || 'MitOff' }}-root-r${{ github.run_number }}
       KLEAF_CACHE_DIR: ${{ github.workspace }}/kleaf-cache
     steps:
       - uses: actions/checkout@v4
@@ -90,6 +90,7 @@ jobs:
           echo "PREFLIGHT_SEC=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
 
       - name: Restore cache source kernel
+        id: source_cache
         if: ${{ inputs.drag_source }}
         uses: actions/cache/restore@v4
         with:
@@ -121,6 +122,7 @@ jobs:
           restore-keys: |
             kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-
             kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-
+            kleafcache-${{ inputs.ack_ref }}-
 
       - name: Ukuran cache compiler sebelum build
         run: |
@@ -166,7 +168,9 @@ jobs:
         run: rm -rf kernel-src/bazel-* kernel-src/out 2>/dev/null || true
 
       - name: Simpan cache source kernel
-        if: always() && inputs.drag_source
+        # Cache source stabil: kalau restore sudah hit key yang sama, jangan
+        # upload ulang 13 GB (buang ~5-7 menit tiap run).
+        if: always() && inputs.drag_source && steps.source_cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:

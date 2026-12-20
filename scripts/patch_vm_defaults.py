@@ -5,6 +5,7 @@ Target list extreme lightweight (disetujui pengguna 20 Des 2026):
 - vm.dirty_background_ratio = 5   (upstream default 10)
 - vm.dirty_ratio = 15             (upstream default 20)
 - vm.compaction_proactiveness = 0 (upstream default 20)
+- vm.swappiness = 45                (upstream default 60; target extreme lightweight)
 
 Tidak ada opsi Kconfig untuk ketiganya, jadi default di source kernel dipatch
 sebelum compile. Script idempotent: source cache CI bisa sudah berisi nilai
@@ -29,6 +30,9 @@ TARGETS = [
     ("mm/compaction.c",
      r"(static unsigned int __read_mostly sysctl_compaction_proactiveness = )(\d+)(;)",
      "sysctl_compaction_proactiveness", {20, 0}, 0),
+    ("mm/vmscan.c",
+     r"(int vm_swappiness = )(\d+)(;)",
+     "vm_swappiness", {60, 45}, 45),
 ]
 
 

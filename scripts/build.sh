@@ -43,6 +43,9 @@ grep -q '^PATCHLEVEL = 12$' common/Makefile || { echo "FATAL: bukan 6.12"; exit 
 step "integrasi VoidZMount (pin dab7642, source verbatim)"
 sh "$WS/scripts/integrate-voidzmount.sh" "$SRC" "$WS/VoidZMount/src"
 
+step "default VM: dirty_background_ratio=5, dirty_ratio=15, compaction_proactiveness=0"
+python3 "$WS/scripts/patch_vm_defaults.py" "$SRC"
+
 step "fragment config: $FRAGMENT (pre_defconfig_fragments, gki_defconfig tidak disentuh)"
 cp "$WS/$FRAGMENT" common/arch/arm64/configs/x6886.fragment
 python3 - "$SRC/common/BUILD.bazel" <<'PY'
@@ -117,6 +120,10 @@ cp "${IMG%/Image}/System.map" "$OUT/System.map" 2>/dev/null || true
 
 step "cek config vs baseline yang terbukti boot (config/baseline-live.config)"
 bash "$WS/scripts/check_config.sh"
+
+step "verifikasi default VM di Image (dirty_background_ratio=5, dirty_ratio=15, compaction_proactiveness=0)"
+[ -f "$OUT/System.map" ] || { echo "FATAL: System.map tidak ada, tidak bisa verifikasi default VM"; exit 1; }
+python3 "$WS/scripts/patch_vm_defaults.py" --verify "$OUT/Image" "$OUT/System.map"
 
 step "nama kernel: ${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k}"
 python3 "$WS/scripts/rename_kernel.py" "$OUT/Image" "${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k}"

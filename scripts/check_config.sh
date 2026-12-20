@@ -54,8 +54,18 @@ esac
 ok "pilihan LTO=$LTO terverifikasi di config hasil build"
 
 # Perbedaan yang wajar: versi toolchain, nama/versi kernel, header komentar,
-# dan baris pilihan LTO (sudah diverifikasi di atas).
-ALLOW='^CONFIG_(CC_VERSION_TEXT|CC_VERSION|LD_VERSION|AS_VERSION|CLANG_VERSION|GCC_VERSION|LLD_VERSION|LOCALVERSION|LOCALVERSION_AUTO)=|^CONFIG_LTO(_NONE|_CLANG|_CLANG_THIN|_CLANG_FULL)?=|^# CONFIG_LTO(_NONE|_CLANG|_CLANG_THIN|_CLANG_FULL)? is not set$|^# Linux/arm64'
+# baris pilihan LTO (diverifikasi di atas), dan delta yang disetujui pengguna
+# (zram default LZ4 + TCP default BBR; diverifikasi di bawah).
+ALLOW='^CONFIG_(CC_VERSION_TEXT|CC_VERSION|LD_VERSION|AS_VERSION|CLANG_VERSION|GCC_VERSION|LLD_VERSION|LOCALVERSION|LOCALVERSION_AUTO)=|^CONFIG_LTO(_NONE|_CLANG|_CLANG_THIN|_CLANG_FULL)?=|^# CONFIG_LTO(_NONE|_CLANG|_CLANG_THIN|_CLANG_FULL)? is not set$|^# Linux/arm64|^CONFIG_ZRAM_DEF_COMP(_LZ4|_LZORLE)?=|^# CONFIG_ZRAM_DEF_COMP(_LZ4|_LZORLE)? is not set$|^CONFIG_DEFAULT_(BBR|CUBIC)=|^# CONFIG_DEFAULT_(BBR|CUBIC) is not set$|^CONFIG_DEFAULT_TCP_CONG='
+
+# Delta disetujui wajib benar-benar terpasang.
+grep -q '^CONFIG_ZRAM_DEF_COMP_LZ4=y$' "$NEW" || fail "zram default LZ4 tidak aktif"
+! grep -q '^CONFIG_ZRAM_DEF_COMP_LZORLE=y$' "$NEW" || fail "zram default LZORLE masih aktif"
+grep -q '^CONFIG_ZRAM_DEF_COMP="lz4"$' "$NEW" || fail 'CONFIG_ZRAM_DEF_COMP bukan "lz4"'
+grep -q '^CONFIG_DEFAULT_BBR=y$' "$NEW" || fail "TCP default BBR tidak aktif"
+! grep -q '^CONFIG_DEFAULT_CUBIC=y$' "$NEW" || fail "TCP default CUBIC masih aktif"
+grep -q '^CONFIG_DEFAULT_TCP_CONG="bbr"$' "$NEW" || fail 'CONFIG_DEFAULT_TCP_CONG bukan "bbr"'
+ok "delta disetujui terverifikasi: zram=LZ4, TCP default=BBR"
 
 diff_out=$(diff -u "$BASE" "$NEW" --label baseline --label built || true)
 [ -z "$diff_out" ] && { ok "config IDENTIK dengan baseline"; exit 0; }

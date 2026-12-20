@@ -19,6 +19,7 @@ for f in "$WS/$FRAGMENT" "$WS/anykernel/anykernel.sh" \
          "$WS/scripts/build.sh" "$WS/scripts/package.sh" \
          "$WS/scripts/rename_kernel.py" "$WS/scripts/integrate-voidzmount.sh" \
          "$WS/scripts/patch_mitigations.py" "$WS/scripts/mk_boot_img.py" \
+         "$WS/scripts/patch_vm_defaults.py" \
          "$WS/packaging/update-binary" "$WS/packaging/updater-script" \
          "$WS/boot-base/header.bin" "$WS/boot-base/ramdisk-ksu.lz4"; do
   [ -f "$f" ] || fail "file wajib hilang: $f"
@@ -75,6 +76,21 @@ grep -q 'scripts/check_config.sh' "$WS/scripts/build.sh" \
   || fail "scripts/build.sh tidak memverifikasi config vs baseline"
 grep -qE '^CONFIG_VOIDZMOUNT=y' "$WS/$FRAGMENT" \
   || fail "$FRAGMENT kehilangan CONFIG_VOIDZMOUNT=y"
+# Delta disetujui pengguna (20 Des): zram LZ4 + TCP default BBR + VM defaults.
+grep -q '^CONFIG_ZRAM_DEF_COMP_LZ4=y$' "$WS/$FRAGMENT" \
+  || fail "$FRAGMENT kehilangan CONFIG_ZRAM_DEF_COMP_LZ4=y"
+grep -q '^# CONFIG_ZRAM_DEF_COMP_LZORLE is not set$' "$WS/$FRAGMENT" \
+  || fail "$FRAGMENT harus mematikan CONFIG_ZRAM_DEF_COMP_LZORLE"
+grep -q '^CONFIG_ZRAM_DEF_COMP="lz4"$' "$WS/$FRAGMENT" \
+  || fail "$FRAGMENT kehilangan CONFIG_ZRAM_DEF_COMP=\"lz4\""
+grep -q '^CONFIG_DEFAULT_BBR=y$' "$WS/$FRAGMENT" \
+  || fail "$FRAGMENT kehilangan CONFIG_DEFAULT_BBR=y"
+grep -q '^# CONFIG_DEFAULT_CUBIC is not set$' "$WS/$FRAGMENT" \
+  || fail "$FRAGMENT harus mematikan CONFIG_DEFAULT_CUBIC"
+grep -q '^CONFIG_DEFAULT_TCP_CONG="bbr"$' "$WS/$FRAGMENT" \
+  || fail "$FRAGMENT kehilangan CONFIG_DEFAULT_TCP_CONG=\"bbr\""
+grep -q 'scripts/patch_vm_defaults.py' "$WS/scripts/build.sh" \
+  || fail "scripts/build.sh tidak memanggil patch_vm_defaults.py (VM defaults tidak diterapkan)"
 grep -q 'scripts/patch_mitigations.py' "$WS/scripts/build.sh" \
   || fail "scripts/build.sh tidak memanggil patch_mitigations.py (mitigations=off)"
 grep -q 'scripts/mk_boot_img.py' "$WS/scripts/package.sh" \

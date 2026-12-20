@@ -24,16 +24,17 @@ kernel menjadi `6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k` dan ZIP
 | --- | --- | --- | --- |
 | zram enabled | ya | `/sys/block/zram0/disksize` 2.147.483.648 B | cocok |
 | zram size | 2048 MB | 2048 MB | cocok |
-| zram algorithm | lz4 | `[lzo-rle] lzo lz4 zstd` (aktif lzo-rle) | beda; runtime userspace, tidak diubah |
+| zram algorithm | lz4 | `[lzo-rle] lzo lz4 zstd` (aktif lzo-rle) | beda; ditambahkan di build baru: default kernel LZ4 (`CONFIG_ZRAM_DEF_COMP_LZ4=y`) |
 | zram writeback | disabled | `backing_dev` none | cocok |
 | vm.swappiness | 45 | 45 | cocok |
 | vm.page-cluster | 0 | 0 | cocok |
 | vm.vfs_cache_pressure | 100 | 100 | cocok |
-| vm.dirty_background_ratio | 5 | 10 | beda; runtime sysctl, tidak diubah |
-| vm.dirty_ratio | 15 | 20 | beda; runtime sysctl, tidak diubah |
+| vm.dirty_background_ratio | 5 | 10 | beda; ditambahkan di build baru: default kernel source 5 (`mm/page-writeback.c`) |
+| vm.dirty_ratio | 15 | 20 | beda; ditambahkan di build baru: default kernel source 15 (`mm/page-writeback.c`) |
 | vm.dirty_expire_centisecs | 3000 | 3000 | cocok |
 | vm.dirty_writeback_centisecs | 500 | 500 | cocok |
-| vm.compaction_proactiveness | 0 | 20 | beda; runtime sysctl, tidak diubah |
+| vm.compaction_proactiveness | 0 | 20 | beda; ditambahkan di build baru: default kernel source 0 (`mm/compaction.c`) |
+| TCP congestion default | bbr | `cubic` default kernel (BBR built-in `CONFIG_TCP_CONG_BBR=y`; vendor init menulis `bic` tapi `CONFIG_TCP_CONG_BIC` tidak ada) | ditambahkan di build baru: default kernel BBR (`CONFIG_DEFAULT_BBR=y`, `CONFIG_DEFAULT_TCP_CONG="bbr"`) |
 | governor | schedutil | `schedutil` (available: sugov_ext conservative powersave performance schedutil) | cocok |
 | thermal | preserve | thermal_zone/cooling_device utuh | tidak diubah |
 | lto | none (awal); kini thin | live `CONFIG_LTO_NONE=y`; build baru `CONFIG_LTO_CLANG_THIN=y` | diubah ke thin atas permintaan pengguna; config lain tetap baseline |
@@ -60,11 +61,20 @@ kernel menjadi `6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k` dan ZIP
 
 ## Yang belum diterapkan / batas
 
-- zram algorithm `lz4`, `dirty_background_ratio=5`, `dirty_ratio=15`,
-  `compaction_proactiveness=0` adalah setelan **userspace/runtime** (init/
-  vendor/sysctl), bukan config kernel GKI. Tidak ditambahkan otomatis karena
-  aturan "avoid duplicate or conflicting boot-time settings" dan tidak ada
-  boot script/daemon baru; perlu modul/init terpisah jika mau.
+- Build baru (setelah run #18 dibatalkan) menerapkan 4 item yang sebelumnya
+  beda + default TCP BBR:
+  - config fragment: `CONFIG_ZRAM_DEF_COMP_LZ4=y`, `CONFIG_ZRAM_DEF_COMP="lz4"`,
+    `CONFIG_DEFAULT_BBR=y`, `CONFIG_DEFAULT_TCP_CONG="bbr"`.
+  - source patch `scripts/patch_vm_defaults.py`: `dirty_background_ratio=5`,
+    `vm_dirty_ratio=15`, `sysctl_compaction_proactiveness=0`; diverifikasi
+    ulang dari `Image` + `System.map` setelah build.
+  - gate `scripts/check_config.sh` mengizinkan hanya delta tersebut + LTO, dan
+    preflight mewajibkan semuanya.
+- Catatan runtime: vendor `init.mt6789.rc` menulis `comp_algorithm lz4` dan
+  `init.rc` menulis `dirty_background_ratio 5` hanya saat `ro.config.low_ram=true`;
+  `networksetting.rc` menulis `tcp_congestion_control bic` tetapi BIC tidak
+  di-build (`# CONFIG_TCP_CONG_BIC is not set`) sehingga default kernel BBR
+  yang berlaku. Belum diuji di HP sampai pengguna flash + lapor.
 - Optimisasi CPU/scheduler/thermal/workqueue di level kernel source tidak
   ditambah; area itu vendor module/DT/userspace atau berisiko KMI/bootloop.
 - Pengukuran idle power, RAM, suhu, dan responsiveness before/after belum

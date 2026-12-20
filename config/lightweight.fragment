@@ -29,3 +29,17 @@
 
 # --- Wajib tetap ---------------------------------------------------------
 CONFIG_VOIDZMOUNT=y
+
+# --- Delta yang disetujui pengguna (20 Des, list extreme lightweight) ---
+# zram default kompresi LZ4 (baseline lzo-rle). Vendor init juga menulis lz4;
+# default kernel memastikan tetap lz4 walau write userspace gagal/terlewat.
+# CONFIG_ZRAM_DEF_COMP_LZORLE is not set
+CONFIG_ZRAM_DEF_COMP_LZ4=y
+CONFIG_ZRAM_DEF_COMP="lz4"
+
+# TCP BBR default (BBR sudah built-in di baseline, default sebelumnya cubic).
+# Vendor init menulis "bic" tapi CONFIG_TCP_CONG_BIC tidak ada -> write gagal,
+# jadi default kernel BBR yang berlaku.
+# CONFIG_DEFAULT_CUBIC is not set
+CONFIG_DEFAULT_BBR=y
+CONFIG_DEFAULT_TCP_CONG="bbr"

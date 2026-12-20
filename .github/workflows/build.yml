@@ -114,7 +114,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: kleaf-cache
-          key: kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ hashFiles('scripts/build.sh','scripts/integrate-voidzmount.sh','scripts/rename_kernel.py','scripts/patch_protected.py','scripts/patch_mitigations.py','config/lightweight.fragment','VoidZMount/src/**') }}
+          key: kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ hashFiles('scripts/build.sh','scripts/integrate-voidzmount.sh','scripts/rename_kernel.py','scripts/patch_protected.py','scripts/patch_mitigations.py','scripts/patch_vm_defaults.py','config/lightweight.fragment','VoidZMount/src/**') }}
           restore-keys: |
             kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-
             kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-

@@ -9,14 +9,15 @@ Build GKI `android16-6.12` (ACK) untuk Infinix X6886 (MT6789), XOS 16
 | Path | Fungsi |
 | --- | --- |
 | `.github/workflows/build.yml` | workflow_dispatch: sync ACK → integrasi VoidZMount → bazel → patch terbukti → ZIP recovery dd boot_b slot B + release |
-| `scripts/build.sh` | langkah build (dipanggil workflow): compile → gate config → rename `6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k` → patch WiFi (`protected_symbol_exports_count=0`) → patch `cpu_mitigations=0` |
+| `scripts/build.sh` | langkah build (dipanggil workflow): patch VM defaults → compile → gate config → verifikasi VM defaults → rename `6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k` → patch WiFi (`protected_symbol_exports_count=0`) → patch `cpu_mitigations=0` |
+| `scripts/patch_vm_defaults.py` | patch source default `dirty_background_ratio=5`, `dirty_ratio=15`, `compaction_proactiveness=0` + verifikasi nilainya di `Image` |
 | `scripts/package.sh` | rakit `out/boot_b.img` + ZIP recovery dd (`META-INF` + `boot_b.img`), validasi, sha256 |
 | `scripts/mk_boot_img.py` | rakit boot_b image: header v4 + kernel LZ4-legacy + ramdisk KSU page-aligned |
 | `boot-base/header.bin`, `boot-base/ramdisk-ksu.lz4` | template header + ramdisk KernelSU dari image yang terbukti boot + root di HP |
 | `packaging/update-binary`, `packaging/updater-script` | installer TWRP dd ke `boot_b` (slot `_b`), cek ukuran eksak |
 | `scripts/integrate-voidzmount.sh` | salin `VoidZMount/src` ke `common/fs/voidzmount` + daftar di `fs/Makefile` & `fs/Kconfig` (setara `setup.sh --local`) |
 | `VoidZMount/src/` | source driver verbatim, pin commit `dab7642` (`voidzmount.c` sha256 `c40e3d01f9dee1d863119cdce7b527d378485e35902421c00b07caae214377c5`) |
-| `config/lightweight.fragment` | config kernel stock: hanya `CONFIG_VOIDZMOUNT=y`; sisanya digate `scripts/check_config.sh` vs `config/baseline-live.config` (config kernel live yang terbukti boot) |
+| `config/lightweight.fragment` | `CONFIG_VOIDZMOUNT=y` + delta disetujui: zram default LZ4 (`CONFIG_ZRAM_DEF_COMP_LZ4=y`, `"lz4"`), TCP default BBR (`CONFIG_DEFAULT_BBR=y`, `"bbr"`); sisanya digate `scripts/check_config.sh` vs `config/baseline-live.config` (config kernel live yang terbukti boot) |
 | `anykernel/anykernel.sh` | tidak dipakai untuk flash TWRP X6886 (tidak ada `magiskboot`); dibiarkan hanya sebagai referensi |
 
 ## Kenapa begini
@@ -66,6 +67,8 @@ Tweak yang disamakan dengan yang terbukti di HP: nama
 `6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k`, WiFi/hotspot
 (`protected_symbol_exports_count=0`), `cpu_mitigations=0` (MitOff), ramdisk
 KernelSU page-aligned (`0x12ea000`), VoidZMount built-in, config stock.
+Delta disetujui pengguna (20 Des): zram default LZ4, TCP default BBR,
+`dirty_background_ratio=5`, `dirty_ratio=15`, `compaction_proactiveness=0`.
 
 ## Flash (manual, user)
 

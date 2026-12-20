@@ -135,8 +135,17 @@ jobs:
           path: kernel-src
           key: acksrc-${{ inputs.ack_ref }}-v1
 
-      - name: Simpan cache compiler (bazel disk cache)
+      # Cache compiler hanya dipertahankan kalau benar-benar berisi. kleaf
+      # menghasilkan ~11 MB saja, jadi save 4,5 menit itu murni pemborosan.
+      - name: Hitung ukuran cache compiler
         if: always()
+        run: |
+          sz=$(du -sm ~/.bazel_disk_cache 2>/dev/null | cut -f1 || echo 0)
+          echo "CACHE_MB=${sz:-0}" >> "$GITHUB_ENV"
+          [ "${sz:-0}" -ge 200 ] && echo "CACHE_SAVE=1" >> "$GITHUB_ENV" || echo "CACHE_SAVE=0" >> "$GITHUB_ENV"
+
+      - name: Simpan cache compiler (bazel disk cache)
+        if: always() && env.CACHE_SAVE == '1'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:

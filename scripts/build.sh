@@ -44,7 +44,7 @@ for attempt in 1 2 3; do
 done
 [ "$sync_ok" = 1 ] || { echo "FATAL: repo sync failed after 3 attempts"; exit 1; }
 
-step "common source Mahiro ($COMMON_REF; BORE/POC absent)"
+step "common source Mahiro ($COMMON_REF; keep source features unchanged)"
 rm -rf common
 common_ok=0
 for attempt in 1 2 3; do
@@ -59,9 +59,6 @@ for attempt in 1 2 3; do
 done
 [ "$common_ok" = 1 ] || { echo "FATAL: clone/checkout Mahiro common failed"; exit 1; }
 [ "$(git -C common rev-parse HEAD)" = "$COMMON_REF" ] || { echo "FATAL: common source ref mismatch"; exit 1; }
-[ ! -e common/kernel/sched/bore.c ] || { echo "FATAL: BORE source unexpectedly present"; exit 1; }
-[ ! -e common/kernel/sched/poc_selector.c ] || { echo "FATAL: POC Selector source unexpectedly present"; exit 1; }
-
 SUB=$(awk '/^SUBLEVEL = /{print $3}' common/Makefile)
 step "sublevel=$SUB (harap $EXPECT_SUB)"
 [ "$SUB" = "$EXPECT_SUB" ] || { echo "FATAL: sublevel $SUB != $EXPECT_SUB"; exit 1; }

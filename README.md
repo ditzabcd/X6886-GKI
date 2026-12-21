@@ -3,16 +3,16 @@
 Build source Mahiro `android_kernel_common` 6.12, dipadukan dengan manifest
 ACK `common-android16-6.12-2025-12`, untuk Infinix X6886 (MT6789), XOS 16
 `X6886-16.3.0.165SP09(OP007PF001AZ)`, slot B. Build hanya di GitHub Actions.
-Tidak ada build lokal, NDK, atau SDK di mesin lokal. BORE dan POC Selector
-tidak ada pada source yang dipin; tidak ditemukan Reflex Governor pada tree
-tersebut. Kernel name tepat `6.12.58-android16-Voltaz-Stable-Low-4k`.
+Tidak ada build lokal, NDK, atau SDK di mesin lokal. Fitur yang ada pada
+source/changelog Mahiro dipertahankan; POC Selector tidak difilter atau
+dihapus oleh pipeline. Kernel name tepat `6.12.58-android16-Voltaz-Stable-Low-4k`.
 
 ## Isi repo
 
 | Path | Fungsi |
 | --- | --- |
 | `.github/workflows/build.yml` | workflow_dispatch: sync ACK + pinned Mahiro common → KernelSU Next/VoidZMount → bazel → X6886 gates → AnyKernel3 ZIP + release |
-| `scripts/build.sh` | ambil source Mahiro tanpa BORE/POC → setup KernelSU Next → patch VM defaults → integrasi VoidZMount → compile → config/KMI gates → rename → WiFi + mitigations off |
+| `scripts/build.sh` | ambil source Mahiro apa adanya → setup KernelSU Next → patch VM defaults → integrasi VoidZMount → compile → config/KMI gates → rename → WiFi + mitigations off |
 | `scripts/setup-kernelsu.sh` | setup KernelSU Next gaya Nyanmaru, linkage patch, Kbuild guard warning-only |
 | `scripts/patch_vm_defaults.py` | patch source default `dirty_background_ratio=5`, `dirty_ratio=15`, `compaction_proactiveness=0` + verifikasi nilainya di `Image` |
 | `scripts/package.sh` | kompres kernel LZ4-legacy, rakit AnyKernel3 ZIP untuk OrangeFox, validasi, sha256 |

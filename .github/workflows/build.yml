@@ -131,7 +131,7 @@ jobs:
             echo "| item | nilai |"
             echo "| --- | --- |"
             echo "| ACK | \`$ACK_REF\` (sublevel $EXPECT_SUB) |"
-            echo "| common source | \`${COMMON_REF}\` (Mahiro 6.12; BORE/POC absent) |"
+            echo "| common source | \`${COMMON_REF}\` (Mahiro 6.12; source features retained) |"
             echo "| lto / debug_info | \`$LTO\` / \`$DEBUG_INFO\` |"
             echo "| fragment | \`$FRAGMENT\` |"
             echo "| preflight | ${PREFLIGHT_SEC:-?}s |"

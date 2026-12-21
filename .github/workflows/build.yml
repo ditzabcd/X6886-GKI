@@ -54,6 +54,12 @@ jobs:
       KERNEL_NAME: 6.12.58-android16-Voltaz-Stable-Low-${{ inputs.lto == 'thin' && 'Thin-MitOff' || 'MitOff' }}-4k
       PKG_NAME: Voltaz-Stable-Low-${{ inputs.lto == 'thin' && 'Thin-MitOff' || 'MitOff' }}-root-r${{ github.run_number }}
       KLEAF_CACHE_DIR: ${{ github.workspace }}/kleaf-cache
+      # Cache Google Drive (opsional): aktif kalau secret RCLONE_CONF_B64 ada.
+      # Remote default `gdrive:` dengan folder `X6886-GKI-cache`; bisa dioverride
+      # lewat repository variable RCLONE_REMOTE / RCLONE_BASE.
+      RCLONE_REMOTE: ${{ vars.RCLONE_REMOTE || 'gdrive' }}
+      RCLONE_BASE: ${{ vars.RCLONE_BASE || 'X6886-GKI-cache' }}
+      RCLONE_CONF_B64: ${{ secrets.RCLONE_CONF_B64 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -73,7 +79,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq bc bison build-essential cpio curl flex git \
-            libelf-dev libssl-dev rsync unzip zip zstd python3 lld
+            libelf-dev libssl-dev rsync unzip zip zstd python3 lld rclone
           mkdir -p "$HOME/bin"
           curl -sL https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo"
           chmod +x "$HOME/bin/repo"
@@ -89,9 +95,68 @@ jobs:
           bash scripts/preflight.sh
           echo "PREFLIGHT_SEC=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
 
+      # Cache Google Drive (rclone): arsip tar.zst berisi kernel-src,
+      # kleaf-cache (OUT_DIR + .thinlto-cache), dan bazel disk cache.
+      # Kalau arsip Drive belum ada / download gagal, step actions/cache di
+      # bawah tetap jalan sebagai fallback (seed pertama).
+      - name: Restore cache Google Drive (rclone)
+        id: drive_restore
+        if: env.RCLONE_CONF_B64 != ''
+        shell: bash
+        env:
+          DRAG_SOURCE: ${{ inputs.drag_source }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/rclone"
+          printf '%s' "$RCLONE_CONF_B64" | base64 -d > "$HOME/.config/rclone/rclone.conf"
+          chmod 600 "$HOME/.config/rclone/rclone.conf"
+          DRIVE="$RCLONE_REMOTE:$RCLONE_BASE"
+          rclone lsd "$RCLONE_REMOTE:" >/dev/null
+          TMP=/tmp/opencode/drive-restore
+          rm -rf "$TMP"; mkdir -p "$TMP"
+          rclone lsf --files-only "$DRIVE" > "$TMP/list.txt" 2>/dev/null || : > "$TMP/list.txt"
+          echo "[drive] daftar arsip di $DRIVE:"; cat "$TMP/list.txt"
+          SRC_ARC="kernel-src-${ACK_REF}.tar.zst"
+          KLEAF_ARC="kleaf-cache-${ACK_REF}-${LTO}.tar.zst"
+          BAZEL_ARC="bazel-disk-cache.tar.zst"
+          RFLAGS=(--drive-chunk-size 128M --transfers 4 --checkers 8 --drive-use-trash=false)
+          fetch() {
+            local name="$1"
+            if grep -qxF "$name" "$TMP/list.txt"; then
+              ( rclone copyto "${RFLAGS[@]}" "$DRIVE/$name" "$TMP/$name" && touch "$TMP/$name.ok" ) &
+            fi
+          }
+          if [ "${DRAG_SOURCE:-true}" = "true" ]; then fetch "$SRC_ARC"; fi
+          fetch "$KLEAF_ARC"
+          fetch "$BAZEL_ARC"
+          wait || true
+          HAVE_SRC=0; HAVE_KLEAF=0; HAVE_BAZEL=0
+          if [ -f "$TMP/$SRC_ARC.ok" ]; then
+            echo "[drive] ekstrak $SRC_ARC"
+            zstd -dc -T0 "$TMP/$SRC_ARC" | tar -xf - -C "$GITHUB_WORKSPACE"
+            rm -f "$TMP/$SRC_ARC"
+            HAVE_SRC=1
+          fi
+          if [ -f "$TMP/$KLEAF_ARC.ok" ]; then
+            echo "[drive] ekstrak $KLEAF_ARC"
+            zstd -dc -T0 "$TMP/$KLEAF_ARC" | tar -xf - -C "$GITHUB_WORKSPACE"
+            rm -f "$TMP/$KLEAF_ARC"
+            HAVE_KLEAF=1
+          fi
+          if [ -f "$TMP/$BAZEL_ARC.ok" ]; then
+            echo "[drive] ekstrak $BAZEL_ARC"
+            zstd -dc -T0 "$TMP/$BAZEL_ARC" | tar -xf - -C "$HOME"
+            rm -f "$TMP/$BAZEL_ARC"
+            HAVE_BAZEL=1
+          fi
+          echo "src=$HAVE_SRC" >> "$GITHUB_OUTPUT"
+          echo "kleaf=$HAVE_KLEAF" >> "$GITHUB_OUTPUT"
+          echo "bazel=$HAVE_BAZEL" >> "$GITHUB_OUTPUT"
+          echo "[drive] restored: src=$HAVE_SRC kleaf=$HAVE_KLEAF bazel=$HAVE_BAZEL"
+
       - name: Restore cache source kernel
         id: source_cache
-        if: ${{ inputs.drag_source }}
+        if: ${{ inputs.drag_source && steps.drive_restore.outputs.src != '1' }}
         uses: actions/cache/restore@v4
         with:
           path: kernel-src
@@ -102,6 +167,7 @@ jobs:
       # cache incremental kleaf --cache_dir (menyimpan $OUT_DIR kernel di luar
       # kernel-src; ini yang mempercepat warm build).
       - name: Restore cache compiler (bazel disk cache)
+        if: steps.drive_restore.outputs.bazel != '1'
         uses: actions/cache/restore@v4
         with:
           path: ~/.bazel_disk_cache
@@ -113,6 +179,7 @@ jobs:
 
       - name: Restore cache build incremental (kleaf --cache_dir)
         id: kleaf_cache
+        if: steps.drive_restore.outputs.kleaf != '1'
         uses: actions/cache/restore@v4
         with:
           path: kleaf-cache
@@ -141,7 +208,8 @@ jobs:
       - name: Simpan cache build incremental (kleaf --cache_dir)
         # Simpan walau compile gagal: output action yang sudah selesai tetap
         # dipakai run berikutnya (bazel/kleaf cache content-addressed).
-        if: always()
+        # Kalau Google Drive aktif, penyimpanan dilakukan step Drive di bawah.
+        if: always() && env.RCLONE_CONF_B64 == ''
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
@@ -167,10 +235,79 @@ jobs:
         if: always()
         run: rm -rf kernel-src/bazel-* kernel-src/out 2>/dev/null || true
 
+      - name: Simpan cache ke Google Drive (rclone)
+        if: always() && env.RCLONE_CONF_B64 != ''
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/rclone"
+          printf '%s' "$RCLONE_CONF_B64" | base64 -d > "$HOME/.config/rclone/rclone.conf"
+          chmod 600 "$HOME/.config/rclone/rclone.conf"
+          DRIVE="$RCLONE_REMOTE:$RCLONE_BASE"
+          rclone mkdir "$DRIVE" 2>/dev/null || true
+          TMP=/tmp/opencode/drive-save
+          rm -rf "$TMP"; mkdir -p "$TMP"
+          RFLAGS=(--drive-chunk-size 128M --transfers 4 --checkers 8 --drive-use-trash=false)
+          upload_archive() { # name archive_path
+            local name="$1" arc="$2"
+            local sha remote_sha
+            sha=$(sha256sum "$arc" | awk '{print $1}')
+            remote_sha=$(rclone cat "$DRIVE/$name.sha256" 2>/dev/null | awk '{print $1}' || true)
+            if [ "$remote_sha" = "$sha" ]; then
+              echo "[drive] $name identik dengan remote, skip upload"
+              return 0
+            fi
+            rclone copyto "${RFLAGS[@]}" "$arc" "$DRIVE/$name"
+            printf '%s  %s\n' "$sha" "$name" > "$TMP/$name.sha256"
+            rclone copyto "${RFLAGS[@]}" "$TMP/$name.sha256" "$DRIVE/$name.sha256"
+            echo "[drive] uploaded $name ($(du -h "$arc" | cut -f1))"
+          }
+          ZFLAGS=(-T0 -1)
+          # source: skip kalau manifest sama (patch source baru -> manifest beda)
+          SRC_ARC="kernel-src-${ACK_REF}.tar.zst"
+          if [ -d kernel-src ]; then
+            SRC_MANIFEST=$(find kernel-src -type f -printf '%P\t%s\t%T@\n' 2>/dev/null | sort | sha256sum | awk '{print $1}')
+            REMOTE_SRC_MANIFEST=$(rclone cat "$DRIVE/$SRC_ARC.manifest" 2>/dev/null | awk '{print $1}' || true)
+            if [ "$SRC_MANIFEST" = "$REMOTE_SRC_MANIFEST" ]; then
+              echo "[drive] kernel-src tidak berubah, skip arsip/upload"
+            else
+              echo "[drive] arsipkan kernel-src"
+              tar -C "$GITHUB_WORKSPACE" -cf - kernel-src | zstd "${ZFLAGS[@]}" -o "$TMP/$SRC_ARC"
+              upload_archive "$SRC_ARC" "$TMP/$SRC_ARC"
+              printf '%s  %s\n' "$SRC_MANIFEST" "$SRC_ARC" > "$TMP/$SRC_ARC.manifest"
+              rclone copyto "${RFLAGS[@]}" "$TMP/$SRC_ARC.manifest" "$DRIVE/$SRC_ARC.manifest"
+              rm -f "$TMP/$SRC_ARC" "$TMP/$SRC_ARC.manifest"
+            fi
+          fi
+          # kleaf-cache (termasuk .thinlto-cache): skip kalau manifest sama
+          if [ -d kleaf-cache ]; then
+            KLEAF_ARC="kleaf-cache-${ACK_REF}-${LTO}.tar.zst"
+            MANIFEST=$(find kleaf-cache -type f -printf '%P\t%s\t%T@\n' 2>/dev/null | sort | sha256sum | awk '{print $1}')
+            REMOTE_MANIFEST=$(rclone cat "$DRIVE/$KLEAF_ARC.manifest" 2>/dev/null | awk '{print $1}' || true)
+            if [ "$MANIFEST" = "$REMOTE_MANIFEST" ]; then
+              echo "[drive] kleaf-cache tidak berubah, skip arsip/upload"
+            else
+              echo "[drive] arsipkan kleaf-cache"
+              tar -C "$GITHUB_WORKSPACE" -cf - kleaf-cache | zstd "${ZFLAGS[@]}" -o "$TMP/$KLEAF_ARC"
+              upload_archive "$KLEAF_ARC" "$TMP/$KLEAF_ARC"
+              printf '%s  %s\n' "$MANIFEST" "$KLEAF_ARC" > "$TMP/$KLEAF_ARC.manifest"
+              rclone copyto "${RFLAGS[@]}" "$TMP/$KLEAF_ARC.manifest" "$DRIVE/$KLEAF_ARC.manifest"
+              rm -f "$TMP/$KLEAF_ARC" "$TMP/$KLEAF_ARC.manifest"
+            fi
+          fi
+          # bazel disk cache (kecil; selalu cek sha)
+          if [ -d "$HOME/.bazel_disk_cache" ]; then
+            BAZEL_ARC="bazel-disk-cache.tar.zst"
+            tar -C "$HOME" -cf - .bazel_disk_cache | zstd "${ZFLAGS[@]}" -o "$TMP/$BAZEL_ARC"
+            upload_archive "$BAZEL_ARC" "$TMP/$BAZEL_ARC"
+            rm -f "$TMP/$BAZEL_ARC"
+          fi
+
       - name: Simpan cache source kernel
         # Cache source stabil: kalau restore sudah hit key yang sama, jangan
         # upload ulang 13 GB (buang ~5-7 menit tiap run).
-        if: always() && inputs.drag_source && steps.source_cache.outputs.cache-hit != 'true'
+        if: always() && inputs.drag_source && env.RCLONE_CONF_B64 == '' && steps.source_cache.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
@@ -187,7 +324,7 @@ jobs:
           [ "${sz:-0}" -ge 200 ] && echo "CACHE_SAVE=1" >> "$GITHUB_ENV" || echo "CACHE_SAVE=0" >> "$GITHUB_ENV"
 
       - name: Simpan cache compiler (bazel disk cache)
-        if: always() && env.CACHE_SAVE == '1'
+        if: always() && env.RCLONE_CONF_B64 == '' && env.CACHE_SAVE == '1'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
@@ -213,6 +350,7 @@ jobs:
             echo "| cache compiler (bazel) | $(du -sh ~/.bazel_disk_cache 2>/dev/null | cut -f1 || echo n/a) |"
             echo "| kleaf cache hit | ${KLEAF_CACHE_HIT:-?} |"
             echo "| kleaf cache size | ${KLEAF_CACHE_BEFORE:-?} -> ${KLEAF_CACHE_AFTER:-?} |"
+            echo "| cache Drive | $([ -n "${RCLONE_CONF_B64:-}" ] && echo "aktif ($RCLONE_REMOTE:$RCLONE_BASE)" || echo "nonaktif (secret RCLONE_CONF_B64 belum ada)") |"
             echo ""
             shopt -s nullglob
             for f in out/*.sha256; do

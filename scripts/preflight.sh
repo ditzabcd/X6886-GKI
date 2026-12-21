@@ -65,6 +65,12 @@ case "$LTO" in
       || fail "scripts/patch_ashmem_c_exports.py hilang (export ashmem C untuk thin)"
     grep -q 'scripts/patch_ashmem_c_exports.py' "$WS/scripts/build.sh" \
       || fail "scripts/build.sh tidak memanggil patch_ashmem_c_exports.py"
+    [ -f "$WS/scripts/patch_thinlto_cache.py" ] \
+      || fail "scripts/patch_thinlto_cache.py hilang (cache link ThinLTO)"
+    grep -q 'scripts/patch_thinlto_cache.py' "$WS/scripts/build.sh" \
+      || fail "scripts/build.sh tidak memanggil patch_thinlto_cache.py"
+    grep -q 'cmp -s' "$WS/scripts/integrate-voidzmount.sh" \
+      || fail "integrate-voidzmount.sh harus conditional (cmp -s) agar mtime source tidak berubah -> ThinLTO link tidak terulang"
     grep -q 'x6886-thin.fragment' "$WS/scripts/build.sh" \
       || fail "scripts/build.sh tidak memasang post fragment x6886-thin.fragment"
     ;;

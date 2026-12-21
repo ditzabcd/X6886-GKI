@@ -10,6 +10,7 @@ DEBUG_INFO="${DEBUG_INFO:-none}"
 SRC="$WS/kernel-src"
 OUT="$WS/out"
 EXPECT_SUB="${EXPECT_SUB:-58}"
+COMMON_REF="${COMMON_REF:-84b147c8527197079338e8eb617343b49d91fcf9}"
 
 fail() { printf '\n[preflight][FATAL] %s\n' "$*" >&2; exit 1; }
 ok()   { printf '[preflight][ok] %s\n' "$*"; }
@@ -18,10 +19,14 @@ ok()   { printf '[preflight][ok] %s\n' "$*"; }
 for f in "$WS/$FRAGMENT" "$WS/anykernel/anykernel.sh" \
          "$WS/scripts/build.sh" "$WS/scripts/package.sh" \
          "$WS/scripts/rename_kernel.py" "$WS/scripts/integrate-voidzmount.sh" \
+         "$WS/scripts/setup-kernelsu.sh" "$WS/scripts/patches/kernelsu-static.patch" \
          "$WS/scripts/patch_mitigations.py" "$WS/scripts/patch_vm_defaults.py"; do
   [ -f "$f" ] || fail "file wajib hilang: $f"
 done
 ok "struktur proyek lengkap"
+
+[ "$COMMON_REF" = "84b147c8527197079338e8eb617343b49d91fcf9" ] \
+  || fail "COMMON_REF tidak cocok dengan source Mahiro yang diaudit (tanpa BORE/POC)"
 
 # 2. alat wajib
 for c in git python3 zip unzip bc bison flex make lz4 zstd curl rsync; do
@@ -32,29 +37,7 @@ ok "alat build tersedia"
 # 3. flag bazel valid (kleaf menolak --debug_info individual nilai)
 case "$LTO" in
   none) ;;
-  thin)
-    # Thin + BTF mematikan CONFIG_RUST (lewat lto_thin post fragment) ->
-    # wajib dummy rust_binder. Fragment thin adalah POST fragment; RUST tidak
-    # boleh dimatikan di pre fragment (melanggar cek gki_defconfig).
-    [ -f "$WS/config/thin.fragment" ] || fail "config/thin.fragment hilang (wajib untuk LTO thin)"
-    grep -q '^CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m$' "$WS/config/thin.fragment" \
-      || fail "config/thin.fragment wajib memuat CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m (RUST mati karena BTF+LTO)"
-    if grep -qE '^(# )?CONFIG_RUST[ =]' "$WS/config/thin.fragment"; then
-      fail "config/thin.fragment tidak boleh mengubah CONFIG_RUST (harus post fragment, biarkan lto_thin yang mematikan RUST)"
-    fi
-    [ -f "$WS/scripts/patch_binder_dummy.py" ] \
-      || fail "scripts/patch_binder_dummy.py hilang (dummy rust_binder untuk branch 2025-12)"
-    grep -q 'scripts/patch_binder_dummy.py' "$WS/scripts/build.sh" \
-      || fail "scripts/build.sh tidak memanggil patch_binder_dummy.py"
-    # ASHMEM_C tidak mengekspor helper ashmem Rust -> KMI strict gagal.
-    [ -f "$WS/scripts/patch_ashmem_c_exports.py" ] \
-      || fail "scripts/patch_ashmem_c_exports.py hilang (export ashmem C untuk thin)"
-    grep -q 'scripts/patch_ashmem_c_exports.py' "$WS/scripts/build.sh" \
-      || fail "scripts/build.sh tidak memanggil patch_ashmem_c_exports.py"
-    grep -q 'x6886-thin.fragment' "$WS/scripts/build.sh" \
-      || fail "scripts/build.sh tidak memasang post fragment x6886-thin.fragment"
-    ;;
-  *) fail "lto=$LTO ditolak: hanya none|thin yang diizinkan" ;;
+  *) fail "lto=$LTO ditolak: hanya LTO none yang disetujui untuk X6886" ;;
 esac
 case "$DEBUG_INFO" in none|default) ;; *) fail "debug_info tidak valid: $DEBUG_INFO" ;; esac
 grep -q '^CONFIG_LTO_NONE=y' "$WS/config/baseline-live.config" \
@@ -62,13 +45,11 @@ grep -q '^CONFIG_LTO_NONE=y' "$WS/config/baseline-live.config" \
 if grep -qE '^CONFIG_LTO_CLANG_(THIN|FULL)=y' "$WS/config/baseline-live.config"; then
   fail "baseline config memuat LTO_CLANG thin/full (harus none)"
 fi
-KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k}"
-case "$KN" in
-  6.12.58-android16-Voltaz-Stable-Low-*-4k) ;;
-  *) fail "KERNEL_NAME='$KN' tidak sesuai pola 6.12.58-android16-Voltaz-Stable-Low-<varian>-4k" ;;
-esac
+KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-4k}"
+[ "$KN" = "6.12.58-android16-Voltaz-Stable-Low-4k" ] \
+  || fail "KERNEL_NAME harus persis 6.12.58-android16-Voltaz-Stable-Low-4k"
 [ "${#KN}" -le 65 ] || fail "KERNEL_NAME terlalu panjang (${#KN} > 65)"
-ok "lto=$LTO debug_info=$DEBUG_INFO kernel_name=$KN"
+ok "lto=$LTO debug_info=$DEBUG_INFO kernel_name=$KN common_ref=$COMMON_REF"
 
 # 4. guard WiFi + hotspot (tidak boleh hilang dari fragment)
 # Config kernel harus STOCK: mengubah MODULE_SIG_PROTECT_LIST lewat config
@@ -111,11 +92,13 @@ grep -q 'scripts/patch_vm_defaults.py' "$WS/scripts/build.sh" \
   || fail "scripts/build.sh tidak memanggil patch_vm_defaults.py (VM defaults tidak diterapkan)"
 grep -q 'scripts/patch_mitigations.py' "$WS/scripts/build.sh" \
   || fail "scripts/build.sh tidak memanggil patch_mitigations.py (mitigations=off)"
-grep -q 'cache_dir' "$WS/scripts/build.sh" \
-  || fail "scripts/build.sh tidak memakai kleaf --cache_dir (incremental build hilang)"
+grep -q 'scripts/setup-kernelsu.sh' "$WS/scripts/build.sh" \
+  || fail "scripts/build.sh tidak memasang KernelSU Next"
+grep -q -- '--disk_cache=' "$WS/scripts/build.sh" \
+  || fail "scripts/build.sh tidak memakai Bazel disk cache"
 grep -q 'Image.lz4' "$WS/scripts/package.sh" \
   || fail "AnyKernel3 package tidak menghasilkan Image.lz4"
-ok "guard WiFi/hotspot + VoidZMount + MitOff + AnyKernel3 + cache_dir ada"
+ok "guard WiFi/hotspot + KernelSU Next + VoidZMount + MitOff + AnyKernel3 + Bazel cache ada"
 
 # 4b. patch_cmdline dilarang: pernah bikin bootloop di X6886 (19 Des).
 if grep -qE '^\s*patch_cmdline' "$WS/anykernel/anykernel.sh"; then
@@ -123,10 +106,10 @@ if grep -qE '^\s*patch_cmdline' "$WS/anykernel/anykernel.sh"; then
 fi
 ok "anykernel.sh tanpa patch_cmdline"
 
-# 5. source cache (kalau ada) harus konsisten
+# 5. synced manifest source (kalau ada) harus konsisten
 if [ -f "$SRC/common/Makefile" ]; then
   sub=$(awk '/^SUBLEVEL = /{print $3}' "$SRC/common/Makefile")
-  [ "$sub" = "$EXPECT_SUB" ] || fail "cache source sublevel $sub != $EXPECT_SUB (hapus cache 'acksrc-*')"
+  [ "$sub" = "$EXPECT_SUB" ] || fail "manifest source sublevel $sub != $EXPECT_SUB"
   grep -q '^PATCHLEVEL = 12$' "$SRC/common/Makefile" || fail "cache source bukan 6.12"
   ok "cache source kernel 6.12.$sub"
 else

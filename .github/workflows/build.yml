@@ -7,14 +7,20 @@ on:
         description: "Branch manifest ACK (mis. common-android16-6.12-2025-12)"
         required: true
         default: "common-android16-6.12-2025-12"
+      # Mahiro's 6.12 branch head adds BORE. Pin its immediate parent so the
+      # rest of the branch is retained while BORE is absent.
+      common_ref:
+        description: "Pinned Mahiro common source (no BORE)"
+        required: true
+        default: "84b147c8527197079338e8eb617343b49d91fcf9"
       expect_sublevel:
         description: "Sublevel yang wajib cocok (stock live: 58)"
         required: true
         default: "58"
       lto:
         type: choice
-        default: "thin"
-        options: ["none", "thin"]
+        default: "none"
+        options: ["none"]
       debug_info:
         type: choice
         default: "none"
@@ -25,10 +31,6 @@ on:
         default: "config/lightweight.fragment"
         options:
           - config/lightweight.fragment
-      drag_source:
-        description: "Ambil source kernel dari cache bila ada (lebih cepat)"
-        type: boolean
-        default: true
       create_release:
         type: boolean
         default: true
@@ -46,34 +48,38 @@ jobs:
     timeout-minutes: 330
     env:
       ACK_REF: ${{ inputs.ack_ref }}
+      COMMON_REF: ${{ inputs.common_ref }}
       EXPECT_SUB: ${{ inputs.expect_sublevel }}
       LTO: ${{ inputs.lto }}
       DEBUG_INFO: ${{ inputs.debug_info }}
       FRAGMENT: ${{ inputs.fragment }}
       NAME: Voltaz-Stable-Low
-      KERNEL_NAME: 6.12.58-android16-Voltaz-Stable-Low-${{ inputs.lto == 'thin' && 'Thin-MitOff' || 'MitOff' }}-4k
-      PKG_NAME: Voltaz-Stable-Low-${{ inputs.lto == 'thin' && 'Thin-MitOff' || 'MitOff' }}-root-r${{ github.run_number }}
-      KLEAF_CACHE_DIR: ${{ github.workspace }}/kleaf-cache
+      KERNEL_NAME: 6.12.58-android16-Voltaz-Stable-Low-4k
+      PKG_NAME: Voltaz-Stable-Low-root-r${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Bebaskan disk runner
-        uses: jlumbroso/free-disk-space@main
+      - name: Free Disk Space
+        uses: endersonmenezes/free-disk-space@v3
         with:
-          preinstalled-runtimes: true
-          android: true
-          dotnet: true
-          haskell: true
-          docker-images: true
-          large-packages: false
-          swap-storage: false
+          remove_android: true
+          remove_dotnet: true
+          remove_haskell: true
+          remove_tool_cache: true
+          remove_swap: true
+          remove_packages: "azure-cli google-cloud-cli microsoft-edge-stable google-chrome-stable firefox postgresql* temurin-* *llvm* mysql* dotnet-sdk-*"
+          remove_packages_one_command: true
+          remove_folders: "/usr/share/swift /usr/share/miniconda /usr/share/az* /usr/local/lib/node_modules /usr/local/share/chromium /usr/local/share/powershell /usr/local/julia /usr/local/aws-cli /usr/local/aws-sam-cli /usr/share/gradle"
+          rm_cmd: "rmz"
+          rmz_version: "3.1.1"
+          testing: false
 
       - name: Dependensi
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq bc bison build-essential cpio curl flex git \
-            libelf-dev libssl-dev rsync unzip zip zstd python3 lld
+            dwarves libelf-dev libssl-dev rsync unzip zip zstd python3 lld
           mkdir -p "$HOME/bin"
           curl -sL https://storage.googleapis.com/git-repo-downloads/repo > "$HOME/bin/repo"
           chmod +x "$HOME/bin/repo"
@@ -89,47 +95,18 @@ jobs:
           bash scripts/preflight.sh
           echo "PREFLIGHT_SEC=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
 
-      - name: Restore cache source kernel
-        id: source_cache
-        if: ${{ inputs.drag_source }}
-        uses: actions/cache/restore@v4
+      # Same simple cache pattern as Nyanmaru: keep Bazel's content-addressed
+      # outputs only; avoid archiving the whole source tree / kleaf OUT_DIR.
+      - name: Cache Bazel disk cache
+        id: bazel_cache
+        uses: actions/cache@v4
         with:
-          path: kernel-src
-          key: acksrc-${{ inputs.ack_ref }}-v1
-          restore-keys: acksrc-${{ inputs.ack_ref }}-
-
-      # Cache compiler: bazel disk cache (kecil untuk action lokal kleaf) +
-      # cache incremental kleaf --cache_dir (menyimpan $OUT_DIR kernel di luar
-      # kernel-src; ini yang mempercepat warm build).
-      - name: Restore cache compiler (bazel disk cache)
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.bazel_disk_cache
-          key: bazeldc-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.sha }}
+          path: ~/.cache/bazel
+          key: bazel-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.run_id }}
           restore-keys: |
-            bazeldc-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-
-            bazeldc-${{ inputs.ack_ref }}-${{ inputs.lto }}-
-            bazeldc-${{ inputs.ack_ref }}-
-
-      - name: Restore cache build incremental (kleaf --cache_dir)
-        id: kleaf_cache
-        uses: actions/cache/restore@v4
-        with:
-          path: kleaf-cache
-          # Key unik per commit; restore-keys mengambil cache incremental
-          # terbaru (termasuk cache parsial dari run yang gagal).
-          key: kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.sha }}
-          restore-keys: |
-            kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-
-            kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-
-            kleafcache-${{ inputs.ack_ref }}-
-
-      - name: Ukuran cache compiler sebelum build
-        run: |
-          du -sh ~/.bazel_disk_cache 2>/dev/null || echo "cache kosong"
-          sz=$(du -sh kleaf-cache 2>/dev/null | cut -f1 || echo 0)
-          echo "KLEAF_CACHE_BEFORE=$sz" >> "$GITHUB_ENV"
-          echo "kleaf --cache_dir sebelum build: $sz (hit=${{ steps.kleaf_cache.outputs.cache-hit }}, matched=${{ steps.kleaf_cache.outputs.cache-matched-key }})"
+            bazel-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-
+            bazel-${{ inputs.ack_ref }}-${{ inputs.lto }}-
+            bazel-${{ inputs.ack_ref }}-
 
       - name: Compile kernel
         id: compile
@@ -138,68 +115,12 @@ jobs:
           bash scripts/build.sh
           echo "COMPILE_SEC=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
 
-      - name: Simpan cache build incremental (kleaf --cache_dir)
-        # Simpan walau compile gagal: output action yang sudah selesai tetap
-        # dipakai run berikutnya (bazel/kleaf cache content-addressed).
-        if: always()
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: kleaf-cache
-          key: kleafcache-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Statistik cache build incremental
-        if: always()
-        run: |
-          sz=$(du -sh kleaf-cache 2>/dev/null | cut -f1 || echo 0)
-          echo "KLEAF_CACHE_AFTER=$sz" >> "$GITHUB_ENV"
-          echo "KLEAF_CACHE_HIT=${{ steps.kleaf_cache.outputs.cache-hit }}" >> "$GITHUB_ENV"
-          echo "kleaf --cache_dir sesudah build: $sz"
-
       - name: Package AnyKernel3 ZIP
         id: package
         run: |
           t0=$(date +%s)
           bash scripts/package.sh
           echo "PACKAGE_SEC=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
-
-      - name: Bersihkan artefak sebelum simpan cache
-        if: always()
-        run: |
-          rm -rf kernel-src/bazel-* kernel-src/out 2>/dev/null || true
-          # Output base bazel (di luar kleaf-cache) bisa puluhan GB setelah cold
-          # compile; kleaf-cache sudah disimpan di step sebelumnya, jadi aman
-          # dibuang agar simpan cache source tidak gagal "No space left".
-          rm -rf "$HOME/.cache/bazel" "$HOME/.bazelrc.cache" 2>/dev/null || true
-          rm -rf /tmp/bazel* /tmp/kleaf* 2>/dev/null || true
-          df -h /
-
-      - name: Simpan cache source kernel
-        # Cache source stabil: kalau restore sudah hit key yang sama, jangan
-        # upload ulang 13 GB (buang ~5-7 menit tiap run).
-        if: always() && inputs.drag_source && steps.source_cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: kernel-src
-          key: acksrc-${{ inputs.ack_ref }}-v1
-
-      # Cache compiler hanya dipertahankan kalau benar-benar berisi. kleaf
-      # menghasilkan ~11 MB saja, jadi save 4,5 menit itu murni pemborosan.
-      - name: Hitung ukuran cache compiler
-        if: always()
-        run: |
-          sz=$(du -sm ~/.bazel_disk_cache 2>/dev/null | cut -f1 || echo 0)
-          echo "CACHE_MB=${sz:-0}" >> "$GITHUB_ENV"
-          [ "${sz:-0}" -ge 200 ] && echo "CACHE_SAVE=1" >> "$GITHUB_ENV" || echo "CACHE_SAVE=0" >> "$GITHUB_ENV"
-
-      - name: Simpan cache compiler (bazel disk cache)
-        if: always() && env.CACHE_SAVE == '1'
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.bazel_disk_cache
-          key: bazeldc-${{ inputs.ack_ref }}-${{ inputs.lto }}-${{ inputs.debug_info }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Ringkasan build
         if: always()
@@ -210,6 +131,7 @@ jobs:
             echo "| item | nilai |"
             echo "| --- | --- |"
             echo "| ACK | \`$ACK_REF\` (sublevel $EXPECT_SUB) |"
+            echo "| common source | \`${COMMON_REF}\` (Mahiro 6.12; BORE/POC absent) |"
             echo "| lto / debug_info | \`$LTO\` / \`$DEBUG_INFO\` |"
             echo "| fragment | \`$FRAGMENT\` |"
             echo "| preflight | ${PREFLIGHT_SEC:-?}s |"
@@ -217,9 +139,7 @@ jobs:
             echo "| packaging | ${PACKAGE_SEC:-?}s |"
             echo "| Image | ${IMG_SIZE:-?} B |"
             echo "| ZIP flashable | ${ZIP_NAME:-?} (${ZIP_SIZE:-?} B) |"
-            echo "| cache compiler (bazel) | $(du -sh ~/.bazel_disk_cache 2>/dev/null | cut -f1 || echo n/a) |"
-            echo "| kleaf cache hit | ${KLEAF_CACHE_HIT:-?} |"
-            echo "| kleaf cache size | ${KLEAF_CACHE_BEFORE:-?} -> ${KLEAF_CACHE_AFTER:-?} |"
+            echo "| cache compiler (bazel) | $(du -sh ~/.cache/bazel 2>/dev/null | cut -f1 || echo n/a) |"
             echo ""
             shopt -s nullglob
             for f in out/*.sha256; do
@@ -260,4 +180,4 @@ jobs:
           ZIP: ${ZIP_NAME}
           SHA-256 ZIP: ${ZIP_SHA}
           ACK: ${ACK_REF} | sublevel: ${EXPECT_SUB} | lto: ${LTO} | debug_info: ${DEBUG_INFO} | fragment: ${FRAGMENT}
-          Root: Existing boot ramdisk is preserved by AnyKernel3 | VoidZMount: CONFIG_VOIDZMOUNT=y | WiFi/hotspot fix + MitOff"
+          Root: KernelSU Next integrated | VoidZMount: CONFIG_VOIDZMOUNT=y | WiFi/hotspot fix | mitigations remain OFF (not in kernel name)"

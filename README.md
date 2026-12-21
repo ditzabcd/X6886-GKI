@@ -1,18 +1,21 @@
-# Voltaz-Stable-Low (MitOff) — X6886
+# Voltaz-Stable-Low — X6886
 
-Build GKI `android16-6.12` (ACK) untuk Infinix X6886 (MT6789), XOS 16
+Build source Mahiro `android_kernel_common` 6.12, dipadukan dengan manifest
+ACK `common-android16-6.12-2025-12`, untuk Infinix X6886 (MT6789), XOS 16
 `X6886-16.3.0.165SP09(OP007PF001AZ)`, slot B. Build hanya di GitHub Actions.
-Tidak ada build lokal, NDK, atau SDK di mesin lokal. ThinLTO adalah default
-eksperimen; lihat batasan boot di bawah.
+Tidak ada build lokal, NDK, atau SDK di mesin lokal. BORE dan POC Selector
+tidak ada pada source yang dipin; tidak ditemukan Reflex Governor pada tree
+tersebut. Kernel name tepat `6.12.58-android16-Voltaz-Stable-Low-4k`.
 
 ## Isi repo
 
 | Path | Fungsi |
 | --- | --- |
-| `.github/workflows/build.yml` | workflow_dispatch: sync ACK → integrasi VoidZMount → bazel → patch terbukti → AnyKernel3 ZIP + release |
-| `scripts/build.sh` | patch VM defaults → integrasi VoidZMount → compile → gate config → verifikasi VM defaults → rename kernel → patch WiFi → MitOff |
+| `.github/workflows/build.yml` | workflow_dispatch: sync ACK + pinned Mahiro common → KernelSU Next/VoidZMount → bazel → X6886 gates → AnyKernel3 ZIP + release |
+| `scripts/build.sh` | ambil source Mahiro tanpa BORE/POC → setup KernelSU Next → patch VM defaults → integrasi VoidZMount → compile → config/KMI gates → rename → WiFi + mitigations off |
+| `scripts/setup-kernelsu.sh` | setup KernelSU Next gaya Nyanmaru, linkage patch, Kbuild guard warning-only |
 | `scripts/patch_vm_defaults.py` | patch source default `dirty_background_ratio=5`, `dirty_ratio=15`, `compaction_proactiveness=0` + verifikasi nilainya di `Image` |
-| `scripts/package.sh` | kompres kernel LZ4-legacy, rakit AnyKernel3 ZIP, validasi, sha256 |
+| `scripts/package.sh` | kompres kernel LZ4-legacy, rakit AnyKernel3 ZIP untuk OrangeFox, validasi, sha256 |
 | `scripts/integrate-voidzmount.sh` | salin `VoidZMount/src` ke `common/fs/voidzmount` + daftar di `fs/Makefile` & `fs/Kconfig` (setara `setup.sh --local`) |
 | `VoidZMount/src/` | source driver verbatim, pin commit `dab7642` (`voidzmount.c` sha256 `c40e3d01f9dee1d863119cdce7b527d378485e35902421c00b07caae214377c5`) |
 | `config/lightweight.fragment` | `CONFIG_VOIDZMOUNT=y` + delta disetujui: zram default LZ4 (`CONFIG_ZRAM_DEF_COMP_LZ4=y`, `"lz4"`), TCP default BBR (`CONFIG_DEFAULT_BBR=y`, `"bbr"`); sisanya digate `scripts/check_config.sh` vs `config/baseline-live.config` (config kernel live yang terbukti boot) |
@@ -20,13 +23,15 @@ eksperimen; lihat batasan boot di bawah.
 
 ## Kenapa begini
 
-- KernelSU Next **tetap pada ramdisk boot yang terpasang**; AnyKernel3 hanya
-  mengganti kernel, tidak membawa template ramdisk KSU baru. Jangan gunakan
-  package ini jika device belum punya ramdisk/root setup yang cocok.
-- Kernel tidak di-build dengan `CONFIG_KSU`. `ksud` 3.4.2 punya `kernelsu.ko`
-  embedded per-KMI dan menulis ulang vermagic saat load, jadi modul tetap
-  membutuhkan KMI yang cocok. Karena itu `MODULES`, `MODVERSIONS`, `MODULE_SIG`,
-  `KPROBES`, `KALLSYMS_ALL`, `DEBUG_FS`, `TRACING` tidak dimatikan.
+- KernelSU Next is built into the kernel (`CONFIG_KSU=y`) using the Nyanmaru
+  setup method. AnyKernel3 still replaces only the kernel and preserves the
+  current boot ramdisk, which already contains the X6886 KernelSU Next LKM.
+  That built-in-plus-existing-LKM combination has not yet been built or tested
+  on-device; do not flash until the CI artifact and boot/root behavior are
+  reviewed. Keep the known-good `boot_b` rollback ready.
+- `MODULES`, `MODVERSIONS`, `MODULE_SIG`, `KPROBES`, `KALLSYMS_ALL`, `DEBUG_FS`,
+  and `TRACING` are not disabled. KMI/config checks remain active; the
+  Nyanmaru `kconfig_check=none` and protected-export bypass are not copied.
 - Sublevel dipaksa cocok (`6.12.58`) supaya CRC `MODVERSIONS` sama dengan stock,
   sehingga 190 modul `/vendor/lib/modules` tetap load. Stock sendiri memaafkan
   beda git-hash di vermagic (`atf_logger.ko` `g32fc8147b5dc` load di kernel
@@ -45,29 +50,23 @@ governor/thermal vendor + beban app, bukan printk).
 Catatan teknis: fragment masuk lewat `pre_defconfig_fragments` di
 `common/BUILD.bazel` target `kernel_aarch64` (bukan menempel ke `gki_defconfig`,
 karena kleaf menolak lewat cek `savedefconfig does not match`). Target
-`//common:kernel_aarch64` (bukan `_dist`, lebih cepat), Image dari
+`//common:kernel_aarch64/Image` memakai `--config=fast --config=stamp`, Image dari
 `bazel-bin/common/kernel_aarch64/Image`.
 
-Cache: `actions/cache` menyimpan `kernel-src` (repo sync ~12 menit dilewati),
-`~/.bazel_disk_cache` (`--disk_cache`, hit parsial antar run via `restore-keys`),
-dan `kleaf-cache` untuk `--cache_dir` kleaf (`--config=fast`/local, menyimpan
-`$OUT_DIR` kernel di luar `kernel-src`; ini yang mempercepat warm build).
-Key cache incremental memakai prefix stabil per ACK/LTO/debug + suffix unik per
-run, jadi cache parsial tetap disimpan walau compile gagal dan run berikutnya
-mengambil cache terbaru lewat `restore-keys`. ccache tidak dipakai karena kleaf
-hermetic; `--cache_dir` adalah mekanisme cache resmi kleaf. Kuota cache repo
-10 GB; kalau lewat, GitHub cuma memberi peringatan.
+Alur CI mengikuti pola Nyanmaru: free-disk-space, satu cache Bazel
+(`~/.cache/bazel` dengan `restore-keys` per ACK/LTO), lalu build dan upload
+AnyKernel3 ZIP. Cache source dan kleaf output besar sengaja tidak disimpan;
+sync source dilakukan tiap run agar waktu transfer arsip besar tidak memakan
+waktu. Jadi run pertama/cold bisa lebih lama. LTO thin tidak dipakai; X6886
+tetap memakai LTO `none`, yang terbukti boot. Patch CPU mitigation tetap OFF,
+tetapi nama kernel/ZIP tidak memuat suffix `MitOff`.
 
-Actions → `build-gki` → Run workflow. Default: `common-android16-6.12-2025-12`,
-sublevel `58`, `lto=thin` (**eksperimen**, mengikuti pipeline Nyanmaru; ThinLTO
-pernah gagal boot pada perangkat ini, jadi hasil baru belum boleh dianggap
-teruji sebelum bukti live). `lto=none` tetap tersedia dan merupakan kernel
-yang saat ini terbukti boot; cache hangat sekitar 3 menit. Build pertama
-ThinLTO bisa lebih lama daripada none. `debug_info=none`,
-`config/lightweight.fragment`.
-Hasil: `Voltaz-Stable-Low-Thin-MitOff-root-r<run>-X6886-AnyKernel3.zip`
-(+ `.sha256`) untuk OrangeFox/YARP, berisi kernel
-`6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k`; raw `Image`,
+Actions → `build-gki` → Run workflow. Default manifest:
+`common-android16-6.12-2025-12`, sublevel `58`, Mahiro common source
+`84b147c8527197079338e8eb617343b49d91fcf9`, `lto=none`, `debug_info=none`,
+`config/lightweight.fragment`. Hasil:
+`Voltaz-Stable-Low-root-r<run>-X6886-AnyKernel3.zip` (+ `.sha256`), berisi kernel
+`6.12.58-android16-Voltaz-Stable-Low-4k`; raw `Image`,
 `System.map`, dan `bazel.log` tersedia sebagai artifact CI (bukan installer).
 
 Tweak yang dipertahankan dari pipeline kernel terbukti di HP: WiFi/hotspot
@@ -80,10 +79,9 @@ Delta disetujui pengguna (20 Des): zram default LZ4, TCP default BBR,
 
 Recovery OrangeFox: install asset berakhiran `-AnyKernel3.zip` (target
 boot, active slot auto; kernel LZ4-legacy, cmdline tidak diubah). Format ini
-belum diuji di HP. YARP belum dipastikan memiliki `magiskboot` yang dibutuhkan
-AnyKernel3. ThinLTO pada build terdahulu juga gagal boot; default
-ThinLTO di sini adalah eksperimen, bukan rekomendasi harian. Siapkan rollback
-dan gunakan kernel LTO `none` yang terbukti jika ThinLTO tidak boot.
+belum diuji di HP. OrangeFox has `magiskboot`; YARP compatibility remains
+unconfirmed. This Mahiro-source/KernelSU-integrated build is also untested;
+the existing r21 LTO-none kernel remains the known-good rollback.
 
 ## Referensi rollback (manual)
 

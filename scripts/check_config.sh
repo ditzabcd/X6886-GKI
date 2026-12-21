@@ -33,47 +33,18 @@ fi
 [ -s "$NEW" ] || fail "Image hasil build tidak memuat IKCONFIG (CONFIG_IKCONFIG y?)"
 ok "config diekstrak dari Image ($(wc -l < "$NEW") baris)"
 
-# LTO boleh berbeda dari baseline hanya sesuai input LTO (default thin), dan
-# tidak boleh mengubah config lain. Pilihan LTO diverifikasi eksplisit di bawah.
-LTO="${LTO:-thin}"
-EXTRA_ALLOW=''
-case "$LTO" in
-  none)
-    grep -q '^CONFIG_LTO_NONE=y$' "$NEW" || fail "LTO=none diminta tapi CONFIG_LTO_NONE tidak y"
-    if grep -qE '^CONFIG_LTO_CLANG_(THIN|FULL)=y$' "$NEW"; then
-      fail "LTO=none tapi LTO_CLANG thin/full aktif"
-    fi
-    ;;
-  thin)
-    grep -q '^CONFIG_LTO_CLANG_THIN=y$' "$NEW" || fail "LTO=thin diminta tapi CONFIG_LTO_CLANG_THIN tidak y"
-    if grep -qE '^CONFIG_LTO_(NONE|CLANG_FULL)=y$' "$NEW"; then
-      fail "LTO=thin tapi LTO_NONE/FULL aktif"
-    fi
-    # LTO thin + DEBUG_INFO_BTF=y mematikan CONFIG_RUST; Rust binder/ashmem
-    # jatuh ke dummy/C. Pastikan fallback itu benar dan ABI CFI/modversions
-    # tidak ikut berubah.
-    grep -q '^# CONFIG_RUST is not set$' "$NEW" || ! grep -q '^CONFIG_RUST=y$' "$NEW" \
-      || fail "LTO=thin tapi CONFIG_RUST masih y (harus mati karena BTF+LTO)"
-    grep -q '^CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m$' "$NEW" \
-      || fail "LTO=thin tapi CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m tidak ada"
-    ! grep -q '^CONFIG_ANDROID_BINDER_IPC_RUST=m$' "$NEW" \
-      || fail "LTO=thin tapi CONFIG_ANDROID_BINDER_IPC_RUST masih m"
-    grep -q '^CONFIG_ASHMEM_C=y$' "$NEW" || fail "LTO=thin tapi CONFIG_ASHMEM_C tidak y"
-    ! grep -q '^CONFIG_ASHMEM_RUST=y$' "$NEW" || fail "LTO=thin tapi CONFIG_ASHMEM_RUST masih y"
-    grep -q '^CONFIG_CFI_ICALL_NORMALIZE_INTEGERS=y$' "$NEW" \
-      || fail "LTO=thin tapi CONFIG_CFI_ICALL_NORMALIZE_INTEGERS hilang (ABI CFI berubah)"
-    grep -q '^CONFIG_EXTENDED_MODVERSIONS=y$' "$NEW" \
-      || fail "LTO=thin tapi CONFIG_EXTENDED_MODVERSIONS hilang (ABI modul berubah)"
-    EXTRA_ALLOW='|^CONFIG_RUST=|^# CONFIG_RUST is not set$|^CONFIG_RUST_[A-Z0-9_]+=|^# CONFIG_RUST_[A-Z0-9_]+ is not set$|^CONFIG_RUSTC_[A-Z0-9_]+=|^# CONFIG_RUSTC_[A-Z0-9_]+ is not set$|^CONFIG_ASHMEM_(RUST|C)=|^# CONFIG_ASHMEM_(RUST|C) is not set$|^CONFIG_ANDROID_BINDER_IPC_RUST=|^# CONFIG_ANDROID_BINDER_IPC_RUST is not set$|^CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=|^# CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY is not set$|^CONFIG_BINDGEN_VERSION_TEXT=|^CONFIG_(GENKSYMS|GENDWARFKSYMS)=|^# CONFIG_(GENKSYMS|GENDWARFKSYMS) is not set$|^CONFIG_BLK_DEV_RUST_NULL=|^# CONFIG_BLK_DEV_RUST_NULL is not set$|^CONFIG_FRAME_WARN='
-    ;;
-  *) fail "LTO tidak valid: $LTO" ;;
-esac
+# X6886 uses LTO none; ThinLTO was rejected after a device boot failure.
+LTO="${LTO:-none}"
+grep -q '^CONFIG_LTO_NONE=y$' "$NEW" || fail "LTO=none diminta tapi CONFIG_LTO_NONE tidak y"
+if grep -qE '^CONFIG_LTO_CLANG_(THIN|FULL)=y$' "$NEW"; then
+  fail "LTO=none tapi LTO_CLANG thin/full aktif"
+fi
 ok "pilihan LTO=$LTO terverifikasi di config hasil build"
 
 # Perbedaan yang wajar: versi toolchain, nama/versi kernel, header komentar,
 # baris pilihan LTO (diverifikasi di atas), dan delta yang disetujui pengguna
 # (zram default LZ4 + TCP default BBR; diverifikasi di bawah).
-ALLOW='^CONFIG_(CC_VERSION_TEXT|CC_VERSION|LD_VERSION|AS_VERSION|CLANG_VERSION|GCC_VERSION|LLD_VERSION|LOCALVERSION|LOCALVERSION_AUTO)=|^CONFIG_LTO(_NONE|_CLANG|_CLANG_THIN|_CLANG_FULL)?=|^# CONFIG_LTO(_NONE|_CLANG|_CLANG_THIN|_CLANG_FULL)? is not set$|^# Linux/arm64|^CONFIG_ZRAM_DEF_COMP(_LZ4|_LZORLE)?=|^# CONFIG_ZRAM_DEF_COMP(_LZ4|_LZORLE)? is not set$|^CONFIG_DEFAULT_(BBR|CUBIC)=|^# CONFIG_DEFAULT_(BBR|CUBIC) is not set$|^CONFIG_DEFAULT_TCP_CONG=|^CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=|^# CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY is not set$'"$EXTRA_ALLOW"
+ALLOW='^CONFIG_(CC_VERSION_TEXT|CC_VERSION|LD_VERSION|AS_VERSION|CLANG_VERSION|GCC_VERSION|LLD_VERSION|LOCALVERSION|LOCALVERSION_AUTO|KSU)=|^# CONFIG_KSU is not set$|^CONFIG_LTO(_NONE|_CLANG|_CLANG_THIN|_CLANG_FULL)?=|^# CONFIG_LTO(_NONE|_CLANG|_CLANG_THIN|_CLANG_FULL)? is not set$|^# Linux/arm64|^CONFIG_ZRAM_DEF_COMP(_LZ4|_LZORLE)?=|^# CONFIG_ZRAM_DEF_COMP(_LZ4|_LZORLE)? is not set$|^CONFIG_DEFAULT_(BBR|CUBIC)=|^# CONFIG_DEFAULT_(BBR|CUBIC) is not set$|^CONFIG_DEFAULT_TCP_CONG=|^CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=|^# CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY is not set$'
 
 # Delta disetujui wajib benar-benar terpasang.
 grep -q '^CONFIG_ZRAM_DEF_COMP_LZ4=y$' "$NEW" || fail "zram default LZ4 tidak aktif"
@@ -82,6 +53,7 @@ grep -q '^CONFIG_ZRAM_DEF_COMP="lz4"$' "$NEW" || fail 'CONFIG_ZRAM_DEF_COMP buka
 grep -q '^CONFIG_DEFAULT_BBR=y$' "$NEW" || fail "TCP default BBR tidak aktif"
 ! grep -q '^CONFIG_DEFAULT_CUBIC=y$' "$NEW" || fail "TCP default CUBIC masih aktif"
 grep -q '^CONFIG_DEFAULT_TCP_CONG="bbr"$' "$NEW" || fail 'CONFIG_DEFAULT_TCP_CONG bukan "bbr"'
+grep -q '^CONFIG_KSU=y$' "$NEW" || fail "KernelSU Next CONFIG_KSU=y tidak aktif"
 ok "delta disetujui terverifikasi: zram=LZ4, TCP default=BBR"
 
 diff_out=$(diff -u "$BASE" "$NEW" --label baseline --label built || true)

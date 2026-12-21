@@ -6,7 +6,7 @@ set -euo pipefail
 WS="${GITHUB_WORKSPACE:-$(pwd)}"
 SRC="$WS/kernel-src"
 OUT="$WS/out"
-PKG_NAME="${PKG_NAME:-Voltaz-Stable-Low-Thin-MitOff-root}"
+PKG_NAME="${PKG_NAME:-Voltaz-Stable-Low-root}"
 fail() { printf '\n[package][FATAL] %s\n' "$*" >&2; exit 1; }
 ok()   { printf '[package][ok] %s\n' "$*"; }
 

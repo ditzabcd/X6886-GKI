@@ -5,65 +5,81 @@ set -euo pipefail
 
 WS="${GITHUB_WORKSPACE:-$(pwd)}"
 ACK_REF="${ACK_REF:-common-android16-6.12-2025-12}"
+COMMON_REPO="${COMMON_REPO:-https://github.com/usermahiro/android_kernel_common.git}"
+COMMON_REF="${COMMON_REF:-84b147c8527197079338e8eb617343b49d91fcf9}"
 EXPECT_SUB="${EXPECT_SUB:-58}"
 LTO="${LTO:-none}"
 DEBUG_INFO="${DEBUG_INFO:-none}"
 FRAGMENT="${FRAGMENT:-config/lightweight.fragment}"
 SRC="$WS/kernel-src"
 OUT="$WS/out"
-DISK_CACHE="$HOME/.bazel_disk_cache"
-# Cache incremental kleaf (--config=fast/local): $OUT_DIR disimpan di luar
-# kernel-src supaya tidak ikut terhapus saat cache source dirapikan.
-CACHE_DIR="${KLEAF_CACHE_DIR:-$WS/kleaf-cache}"
-mkdir -p "$CACHE_DIR"
-CACHE_DIR="$(cd "$CACHE_DIR" && pwd)"
-CACHE_FLAG="--cache_dir=$CACHE_DIR"
+DISK_CACHE="$HOME/.cache/bazel"
 
 step() { printf '\n== %s\n' "$*"; }
 
+[ "$LTO" = none ] || { echo "FATAL: only LTO none is approved for X6886"; exit 1; }
+
 step "sumber kernel ($ACK_REF)"
-mkdir -p "$SRC" "$OUT" "$DISK_CACHE" "$CACHE_DIR"
+mkdir -p "$SRC" "$OUT" "$DISK_CACHE"
 cd "$SRC"
 git config --global user.name "ci" || true
 git config --global user.email "ci@localhost" || true
-if [ -f .repo/manifests/default.xml ]; then
-  echo "[cache] pohon kernel dipulihkan dari cache, sync dilewati"
-  rm -f bazel-* 2>/dev/null || true
-  rm -rf out || true
-else
-  repo init -u https://android.googlesource.com/kernel/manifest -b "$ACK_REF" --depth=1
-  repo sync -c -j"$(($(nproc) * 2))" --no-tags --fail-fast --force-sync --no-clone-bundle
-fi
+repo init -u https://android.googlesource.com/kernel/manifest -b "$ACK_REF" --depth=1
+sync_ok=0
+for attempt in 1 2 3; do
+  echo "repo sync attempt ${attempt}/3..."
+  if timeout 15m repo sync -c --current-branch --no-clone-bundle --no-tags \
+      --jobs-checkout=4 -j4 --fail-fast --force-sync; then
+    sync_ok=1
+    break
+  fi
+  if [ "$attempt" -lt 3 ]; then
+    rm -rf .repo
+    sleep 15
+    repo init -u https://android.googlesource.com/kernel/manifest -b "$ACK_REF" --depth=1
+  fi
+done
+[ "$sync_ok" = 1 ] || { echo "FATAL: repo sync failed after 3 attempts"; exit 1; }
+
+step "common source Mahiro ($COMMON_REF; BORE/POC absent)"
+rm -rf common
+common_ok=0
+for attempt in 1 2 3; do
+  if mkdir -p common && git -C common init -q \
+      && git -C common fetch --depth=1 "$COMMON_REPO" "$COMMON_REF" \
+      && git -C common checkout --detach -q FETCH_HEAD; then
+      common_ok=1
+      break
+  fi
+  rm -rf common
+  [ "$attempt" -lt 3 ] && sleep 10
+done
+[ "$common_ok" = 1 ] || { echo "FATAL: clone/checkout Mahiro common failed"; exit 1; }
+[ "$(git -C common rev-parse HEAD)" = "$COMMON_REF" ] || { echo "FATAL: common source ref mismatch"; exit 1; }
+[ ! -e common/kernel/sched/bore.c ] || { echo "FATAL: BORE source unexpectedly present"; exit 1; }
+[ ! -e common/kernel/sched/poc_selector.c ] || { echo "FATAL: POC Selector source unexpectedly present"; exit 1; }
 
 SUB=$(awk '/^SUBLEVEL = /{print $3}' common/Makefile)
 step "sublevel=$SUB (harap $EXPECT_SUB)"
 [ "$SUB" = "$EXPECT_SUB" ] || { echo "FATAL: sublevel $SUB != $EXPECT_SUB"; exit 1; }
 grep -q '^PATCHLEVEL = 12$' common/Makefile || { echo "FATAL: bukan 6.12"; exit 1; }
 
-step "integrasi VoidZMount (pin dab7642, source verbatim)"
+step "KernelSU Next setup (Nyanmaru method; in-kernel CONFIG_KSU=y)"
+bash "$WS/scripts/setup-kernelsu.sh" "$SRC"
+
+step "integrasi VoidZMount (source verbatim)"
 sh "$WS/scripts/integrate-voidzmount.sh" "$SRC" "$WS/VoidZMount/src"
 
 step "default VM: dirty_background_ratio=5, dirty_ratio=15, compaction_proactiveness=0, swappiness=45"
 python3 "$WS/scripts/patch_vm_defaults.py" "$SRC"
 
-step "fragment config: $FRAGMENT (pre_defconfig_fragments, gki_defconfig tidak disentuh)"
+step "fragment config: $FRAGMENT + CONFIG_KSU=y (gki_defconfig tidak disentuh)"
 cp "$WS/$FRAGMENT" common/arch/arm64/configs/x6886.fragment
-if [ "$LTO" = "thin" ]; then
-  # Thin-only delta adalah POST fragment: RUST mati karena lto_thin_defconfig
-  # (bukan karena pre fragment; pre RUST off melanggar cek gki_defconfig
-  # RUST_INLINE_HELPERS). Dummy rust_binder harus sudah ada di source.
-  [ -f "$WS/config/thin.fragment" ] || { echo "FATAL: config/thin.fragment hilang"; exit 1; }
-  cp "$WS/config/thin.fragment" common/arch/arm64/configs/x6886-thin.fragment
-  python3 "$WS/scripts/patch_binder_dummy.py" "$SRC"
-  python3 "$WS/scripts/patch_ashmem_c_exports.py" "$SRC"
-  echo "[+] thin: post fragment x6886-thin.fragment + dummy rust_binder + export ashmem C siap"
-else
-  rm -f common/arch/arm64/configs/x6886-thin.fragment
-fi
-python3 - "$SRC/common/BUILD.bazel" "$LTO" <<'PYBUILD'
+grep -qx 'CONFIG_KSU=y' common/arch/arm64/configs/x6886.fragment \
+  || printf '\nCONFIG_KSU=y\n' >> common/arch/arm64/configs/x6886.fragment
+python3 - "$SRC/common/BUILD.bazel" <<'PYBUILD'
 import pathlib, re, sys
 p = pathlib.Path(sys.argv[1])
-lto = sys.argv[2]
 s = p.read_text()
 anchor = 'common_kernel(\n    name = "kernel_aarch64",\n'
 if anchor not in s:
@@ -75,27 +91,16 @@ if pre_line not in s:
     print("[+] BUILD.bazel: kernel_aarch64 diberi pre_defconfig_fragments")
 else:
     print("[=] BUILD.bazel sudah punya pre fragment")
-# Normalisasi post fragment sesuai LTO (cache source bisa membawa sisa run lain).
-if lto == "thin":
-    if post_line not in s:
-        if pre_line in s:
-            s = s.replace(pre_line, pre_line + post_line, 1)
-        else:
-            s = s.replace(anchor, anchor + post_line, 1)
-        print("[+] BUILD.bazel: kernel_aarch64 diberi post_defconfig_fragments (thin)")
-    else:
-        print("[=] BUILD.bazel sudah punya post fragment thin")
-else:
-    s2 = re.sub(r'^[ \t]*post_defconfig_fragments = \["arch/arm64/configs/x6886-thin\.fragment"\],\n', '', s, flags=re.M)
-    if s2 != s:
-        s = s2
-        print("[-] BUILD.bazel: post fragment thin dihapus untuk LTO none")
+s2 = re.sub(r'^[ \t]*post_defconfig_fragments = \["arch/arm64/configs/x6886-thin\.fragment"\],\n', '', s, flags=re.M)
+if s2 != s:
+    s = s2
+    print("[-] BUILD.bazel: stale ThinLTO post fragment removed")
 p.write_text(s)
 PYBUILD
 grep -n 'x6886.*fragment' common/BUILD.bazel
 
-step "bazel build //common:kernel_aarch64 (lto=$LTO debug_info=$DEBUG_INFO, cache_dir=$CACHE_DIR)"
-echo "[cache] kleaf --cache_dir sebelum build: $(du -sh "$CACHE_DIR" 2>/dev/null | cut -f1 || echo 0)"
+step "bazel build //common:kernel_aarch64/Image (lto=$LTO debug_info=$DEBUG_INFO, disk_cache=$DISK_CACHE)"
+echo "[cache] bazel disk cache: $(du -sh "$DISK_CACHE" 2>/dev/null | cut -f1 || echo 0)"
 IMG_REL="bazel-bin/common/kernel_aarch64/Image"
 # kleaf menolak --debug_info=<nilai> individual; hanya bentuk --debug_info (default).
 DBG=""
@@ -103,15 +108,13 @@ DBG=""
 ok=0
 LOG="$OUT/bazel.log"
 for flags in \
-  "--config=fast --lto=$LTO $DBG $CACHE_FLAG --disk_cache=$DISK_CACHE --verbose_failures" \
-  "--config=fast --lto=$LTO $DBG $CACHE_FLAG --verbose_failures" \
-  "--config=fast --lto=$LTO $CACHE_FLAG --verbose_failures" \
-  "--config=fast $CACHE_FLAG --verbose_failures"
+  "--config=fast --config=stamp --lto=$LTO $DBG --disk_cache=$DISK_CACHE --verbose_failures" \
+  "--config=fast --config=stamp --lto=$LTO $DBG --verbose_failures"
 do
-  echo "--> tools/bazel build $flags //common:kernel_aarch64"
+  echo "--> tools/bazel build $flags //common:kernel_aarch64/Image"
   t0=$SECONDS
   # shellcheck disable=SC2086
-  if tools/bazel build $flags //common:kernel_aarch64 2>&1 | tee "$LOG"; then rc=0; else rc=$?; fi
+  if tools/bazel build $flags //common:kernel_aarch64/Image 2>&1 | tee "$LOG"; then rc=0; else rc=$?; fi
   if [ "$rc" = 0 ] && [ -f "$IMG_REL" ]; then
     ok=1
     echo "[ok] $flags ($((SECONDS-t0))s)"
@@ -132,8 +135,7 @@ do
 done
 [ "$ok" = 1 ] || { echo "FATAL: semua kombinasi build gagal"; exit 1; }
 
-echo "[cache] kleaf --cache_dir sesudah build: $(du -sh "$CACHE_DIR" 2>/dev/null | cut -f1 || echo 0)"
-echo "KLEAF_CACHE_SIZE=$(du -sm "$CACHE_DIR" 2>/dev/null | cut -f1 || echo 0)" >> "${GITHUB_ENV:-/dev/null}"
+echo "[cache] bazel disk cache sesudah build: $(du -sh "$DISK_CACHE" 2>/dev/null | cut -f1 || echo 0)"
 
 step "validasi Image"
 IMG="$SRC/$IMG_REL"
@@ -155,8 +157,7 @@ step "verifikasi default VM di Image (dirty_background_ratio=5, dirty_ratio=15, 
 [ -f "$OUT/System.map" ] || { echo "FATAL: System.map tidak ada, tidak bisa verifikasi default VM"; exit 1; }
 python3 "$WS/scripts/patch_vm_defaults.py" --verify "$OUT/Image" "$OUT/System.map"
 
-VAR="MitOff"; [ "$LTO" = "thin" ] && VAR="Thin-MitOff"
-KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-${VAR}-4k}"
+KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-4k}"
 step "nama kernel: $KN"
 python3 "$WS/scripts/rename_kernel.py" "$OUT/Image" "$KN"
 

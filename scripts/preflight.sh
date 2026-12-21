@@ -167,17 +167,10 @@ mkdir -p "$OUT"
 [ -w "$OUT" ] || fail "$OUT tidak writable"
 ok "output $OUT writable"
 
-# 8. cache Google Drive via rclone hanya boleh aktif kalau secret tersedia.
-if [ -n "${RCLONE_CONF_B64:-}" ]; then
-  command -v rclone >/dev/null || fail "RCLONE_CONF_B64 diisi tapi rclone tidak terpasang"
-  grep -q 'RCLONE_CONF_B64' "$WS/.github/workflows/build.yml" \
-    || fail "workflow tidak memakai secret RCLONE_CONF_B64"
-  ok "cache Google Drive (rclone) aktif lewat secret RCLONE_CONF_B64"
-else
-  if grep -rqiE 'rclone|google[ ._-]?drive' \
-       "$WS/.github" "$WS/scripts" "$WS/anykernel" \
-       --exclude=preflight.sh 2>/dev/null; then
-    fail "integrasi rclone/Google Drive ada tapi secret RCLONE_CONF_B64 belum diisi"
-  fi
-  ok "tanpa rclone/Google Drive (secret RCLONE_CONF_B64 belum ada)"
+# 8. tidak boleh ada ketergantungan cloud storage
+if grep -rqiE 'rclone|google[ ._-]?drive' \
+     "$WS/.github" "$WS/scripts" "$WS/anykernel" \
+     --exclude=preflight.sh 2>/dev/null; then
+  fail "terdeteksi integrasi rclone/Google Drive (tidak diizinkan)"
 fi
+ok "tanpa rclone/Google Drive"

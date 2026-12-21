@@ -48,43 +48,23 @@ karena kleaf menolak lewat cek `savedefconfig does not match`). Target
 `//common:kernel_aarch64` (bukan `_dist`, lebih cepat), Image dari
 `bazel-bin/common/kernel_aarch64/Image`.
 
-Cache:
-- **Google Drive (rclone)** — opsional, aktif kalau secret `RCLONE_CONF_B64`
-  diisi (isi = base64 dari `~/.config/rclone/rclone.conf` berisi remote
-  `[gdrive]` hasil `rclone config`/`rclone authorize "drive"`). Arsip `tar.zst`
-  di `gdrive:X6886-GKI-cache/`:
-  - `kernel-src-<ack_ref>.tar.zst` (source ACK + patch, stabil)
-  - `kleaf-cache-<ack_ref>-<lto>.tar.zst` (OUT_DIR kleaf `--cache_dir` termasuk
-    `.thinlto-cache` dari `--thinlto-cache-dir`; manifest hash mencegah upload
-    ulang kalau tidak berubah)
-  - `bazel-disk-cache.tar.zst` (`~/.bazel_disk_cache`)
-  Kalau arsip Drive belum ada / download gagal, step `actions/cache` tetap
-  dipakai sebagai fallback dan run itu meng-upload cache ke Drive.
-- Setup secret Drive (sekali):
-  ```sh
-  rclone config   # buat remote `gdrive` (storage drive, login ditzpiva@gmail.com)
-  base64 -w0 ~/.config/rclone/rclone.conf > rclone.conf.b64
-  gh secret set RCLONE_CONF_B64 -R ditzabcd/X6886-GKI < rclone.conf.b64
-  ```
-- **`actions/cache`** (fallback saat secret Drive kosong): `kernel-src`,
-  `~/.bazel_disk_cache`, dan `kleaf-cache`.
-- `kleaf-cache` menyimpan `$OUT_DIR` di luar `kernel-src` lewat `--cache_dir`
-  kleaf (`--config=fast`/local). `scripts/integrate-voidzmount.sh` dan copy
-  fragment hanya menulis file kalau isinya berubah (`cmp -s`), jadi mtime
-  source tidak berubah dan Kbuild tidak memicu ulang link ThinLTO penuh.
-- Link ThinLTO memakai `KBUILD_LDFLAGS += --thinlto-cache-dir=$(abs_objtree)/.thinlto-cache`
-  (dipatch `scripts/patch_thinlto_cache.py`), sehingga cache link ada di dalam
-  `OUT_DIR` dan ikut tersimpan di `kleaf-cache`.
-- ccache tidak dipakai karena kleaf hermetic; `--cache_dir` adalah mekanisme
-  cache resmi kleaf.
+Cache: `actions/cache` menyimpan `kernel-src` (repo sync ~12 menit dilewati),
+`~/.bazel_disk_cache` (`--disk_cache`, hit parsial antar run via `restore-keys`),
+dan `kleaf-cache` untuk `--cache_dir` kleaf (`--config=fast`/local, menyimpan
+`$OUT_DIR` kernel di luar `kernel-src`; ini yang mempercepat warm build).
+Key cache incremental memakai prefix stabil per ACK/LTO/debug + suffix unik per
+run, jadi cache parsial tetap disimpan walau compile gagal dan run berikutnya
+mengambil cache terbaru lewat `restore-keys`. ccache tidak dipakai karena kleaf
+hermetic; `--cache_dir` adalah mekanisme cache resmi kleaf. Kuota cache repo
+10 GB; kalau lewat, GitHub cuma memberi peringatan.
 
 Actions → `build-gki` → Run workflow. Default: `common-android16-6.12-2025-12`,
-sublevel `58`, `lto=thin` (Rust dimatikan oleh `lto_thin_defconfig`; dummy
-`rust_binder.ko` + export C ashmem mempertahankan KMI strict), `debug_info=none`,
-`config/lightweight.fragment`. `lto=none` tetap tersedia sebagai fallback.
-Hasil: `Voltaz-Stable-Low-Thin-MitOff-root-r<run>-X6886-slotB.zip` (+ `.sha256`,
-custom flashable recovery: dd `boot_b.img` ke `boot_b` slot B, berisi kernel
-`6.12.58-android16-Voltaz-Stable-Low-Thin-MitOff-4k` + ramdisk KernelSU root),
+sublevel `58`, `lto=none` (satu-satunya opsi; LTO `thin` tidak didukung karena
+`CONFIG_RUST` bergantung pada `!LTO` saat `DEBUG_INFO_BTF=y` sehingga
+`rust_binder.ko` tidak dibangun dan build gagal setelah ~50 menit), `debug_info=none`, `config/lightweight.fragment`.
+Hasil: `Voltaz-Stable-Low-MitOff-root-r<run>-X6886-slotB.zip` (+ `.sha256`, custom
+flashable recovery: dd `boot_b.img` ke `boot_b` slot B, berisi kernel
+`6.12.58-android16-Voltaz-Stable-Low-MitOff-4k` + ramdisk KernelSU root),
 `boot_b.img` (+ `.sha256`), `Image` (+ `.sha256`), `System.map`, `bazel.log`.
 
 Tweak yang disamakan dengan yang terbukti di HP: nama

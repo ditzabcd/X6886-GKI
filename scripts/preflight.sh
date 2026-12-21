@@ -5,7 +5,7 @@ set -euo pipefail
 
 WS="${GITHUB_WORKSPACE:-$(pwd)}"
 FRAGMENT="${FRAGMENT:-config/lightweight.fragment}"
-LTO="${LTO:-thin}"
+LTO="${LTO:-none}"
 DEBUG_INFO="${DEBUG_INFO:-none}"
 SRC="$WS/kernel-src"
 OUT="$WS/out"

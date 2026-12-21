@@ -6,7 +6,7 @@ set -euo pipefail
 WS="${GITHUB_WORKSPACE:-$(pwd)}"
 ACK_REF="${ACK_REF:-common-android16-6.12-2025-12}"
 EXPECT_SUB="${EXPECT_SUB:-58}"
-LTO="${LTO:-thin}"
+LTO="${LTO:-none}"
 DEBUG_INFO="${DEBUG_INFO:-none}"
 FRAGMENT="${FRAGMENT:-config/lightweight.fragment}"
 SRC="$WS/kernel-src"

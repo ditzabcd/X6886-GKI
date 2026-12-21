@@ -13,8 +13,8 @@ on:
         default: "58"
       lto:
         type: choice
-        default: "thin"
-        options: ["thin", "none"]
+        default: "none"
+        options: ["none", "thin"]
       debug_info:
         type: choice
         default: "none"

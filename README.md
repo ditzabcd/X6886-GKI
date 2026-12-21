@@ -59,9 +59,10 @@ hermetic; `--cache_dir` adalah mekanisme cache resmi kleaf. Kuota cache repo
 10 GB; kalau lewat, GitHub cuma memberi peringatan.
 
 Actions → `build-gki` → Run workflow. Default: `common-android16-6.12-2025-12`,
-sublevel `58`, `lto=none` (satu-satunya opsi; LTO `thin` tidak didukung karena
-`CONFIG_RUST` bergantung pada `!LTO` saat `DEBUG_INFO_BTF=y` sehingga
-`rust_binder.ko` tidak dibangun dan build gagal setelah ~50 menit), `debug_info=none`, `config/lightweight.fragment`.
+sublevel `58`, `lto=none` (**default & rekomendasi**, cache hangat ~3 menit;
+hasil terbukti boot = run #21 `9e0e1473…`), `debug_info=none`,
+`config/lightweight.fragment`. Opsi `lto=thin` masih ada tapi **belum terbukti
+boot** (run #26 thin gagal boot), jadi jangan dipakai untuk harian.
 Hasil: `Voltaz-Stable-Low-MitOff-root-r<run>-X6886-slotB.zip` (+ `.sha256`, custom
 flashable recovery: dd `boot_b.img` ke `boot_b` slot B, berisi kernel
 `6.12.58-android16-Voltaz-Stable-Low-MitOff-4k` + ramdisk KernelSU root),

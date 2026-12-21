@@ -57,15 +57,17 @@ Alur CI mengikuti pola Nyanmaru: free-disk-space, satu cache Bazel
 (`~/.cache/bazel` dengan `restore-keys` per ACK/LTO), lalu build dan upload
 AnyKernel3 ZIP. Cache source dan kleaf output besar sengaja tidak disimpan;
 sync source dilakukan tiap run agar waktu transfer arsip besar tidak memakan
-waktu. Jadi run pertama/cold bisa lebih lama. LTO thin tidak dipakai; X6886
-tetap memakai LTO `none`, yang terbukti boot. Patch CPU mitigation tetap OFF,
-tetapi nama kernel/ZIP tidak memuat suffix `MitOff`.
+waktu. Jadi run pertama/cold bisa lebih lama. Default sekarang LTO `thin`,
+selaras dengan build Mahiro/Nyanmaru yang diminta; ThinLTO pada ACK stock
+X6886 sebelumnya gagal boot, jadi build baru tetap eksperimen sampai diuji.
+Pilihan `none` tetap tersedia. Patch CPU mitigation tetap OFF, tetapi kernel
+name tidak memuat suffix `MitOff` atau `Thin`.
 
 Actions → `build-gki` → Run workflow. Default manifest:
 `common-android16-6.12-2025-12`, sublevel `58`, Mahiro common source
-`84b147c8527197079338e8eb617343b49d91fcf9`, `lto=none`, `debug_info=none`,
+`84b147c8527197079338e8eb617343b49d91fcf9`, `lto=thin` (default), `debug_info=none`,
 `config/lightweight.fragment`. Hasil:
-`Voltaz-Stable-Low-root-r<run>-X6886-AnyKernel3.zip` (+ `.sha256`), berisi kernel
+`Voltaz-Stable-Low-thin-root-r<run>-X6886-AnyKernel3.zip` (+ `.sha256`), berisi kernel
 `6.12.58-android16-Voltaz-Stable-Low-4k`; raw `Image`,
 `System.map`, dan `bazel.log` tersedia sebagai artifact CI (bukan installer).
 
@@ -80,7 +82,7 @@ Delta disetujui pengguna (20 Des): zram default LZ4, TCP default BBR,
 Recovery OrangeFox: install asset berakhiran `-AnyKernel3.zip` (target
 boot, active slot auto; kernel LZ4-legacy, cmdline tidak diubah). Format ini
 belum diuji di HP. OrangeFox has `magiskboot`; YARP compatibility remains
-unconfirmed. This Mahiro-source/KernelSU-integrated build is also untested;
+unconfirmed. This Mahiro-source/KernelSU-integrated ThinLTO build is also untested;
 the existing r21 LTO-none kernel remains the known-good rollback.
 
 ## Referensi rollback (manual)

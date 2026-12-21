@@ -19,8 +19,8 @@ on:
         default: "58"
       lto:
         type: choice
-        default: "none"
-        options: ["none"]
+        default: "thin"
+        options: ["thin", "none"]
       debug_info:
         type: choice
         default: "none"
@@ -55,7 +55,7 @@ jobs:
       FRAGMENT: ${{ inputs.fragment }}
       NAME: Voltaz-Stable-Low
       KERNEL_NAME: 6.12.58-android16-Voltaz-Stable-Low-4k
-      PKG_NAME: Voltaz-Stable-Low-root-r${{ github.run_number }}
+      PKG_NAME: Voltaz-Stable-Low-${{ inputs.lto }}-root-r${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 

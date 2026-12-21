@@ -37,13 +37,19 @@ ok "alat build tersedia"
 # 3. flag bazel valid (kleaf menolak --debug_info individual nilai)
 case "$LTO" in
   none) ;;
-  *) fail "lto=$LTO ditolak: hanya LTO none yang disetujui untuk X6886" ;;
+  thin)
+    [ -f "$WS/config/thin.fragment" ] || fail "config/thin.fragment hilang"
+    grep -q '^CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=m$' "$WS/config/thin.fragment" \
+      || fail "config/thin.fragment kehilangan rust_binder dummy"
+    [ -f "$WS/scripts/patch_binder_dummy.py" ] || fail "patch_binder_dummy.py hilang"
+    [ -f "$WS/scripts/patch_ashmem_c_exports.py" ] || fail "patch_ashmem_c_exports.py hilang"
+    ;;
+  *) fail "lto=$LTO tidak valid: gunakan none atau thin" ;;
 esac
 case "$DEBUG_INFO" in none|default) ;; *) fail "debug_info tidak valid: $DEBUG_INFO" ;; esac
-grep -q '^CONFIG_LTO_NONE=y' "$WS/config/baseline-live.config" \
-  || fail "baseline config kehilangan CONFIG_LTO_NONE=y"
-if grep -qE '^CONFIG_LTO_CLANG_(THIN|FULL)=y' "$WS/config/baseline-live.config"; then
-  fail "baseline config memuat LTO_CLANG thin/full (harus none)"
+if [ "$LTO" = none ]; then
+  grep -q '^CONFIG_LTO_NONE=y' "$WS/config/baseline-live.config" \
+    || fail "baseline config kehilangan CONFIG_LTO_NONE=y"
 fi
 KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-4k}"
 [ "$KN" = "6.12.58-android16-Voltaz-Stable-Low-4k" ] \

@@ -17,7 +17,10 @@ DISK_CACHE="$HOME/.cache/bazel"
 
 step() { printf '\n== %s\n' "$*"; }
 
-[ "$LTO" = none ] || { echo "FATAL: only LTO none is approved for X6886"; exit 1; }
+case "$LTO" in
+  none|thin) ;;
+  *) echo "FATAL: invalid LTO '$LTO' (expected none or thin)"; exit 1 ;;
+esac
 
 step "sumber kernel ($ACK_REF)"
 mkdir -p "$SRC" "$OUT" "$DISK_CACHE"
@@ -77,9 +80,15 @@ step "fragment config: $FRAGMENT + CONFIG_KSU=y (gki_defconfig tidak disentuh)"
 cp "$WS/$FRAGMENT" common/arch/arm64/configs/x6886.fragment
 grep -qx 'CONFIG_KSU=y' common/arch/arm64/configs/x6886.fragment \
   || printf '\nCONFIG_KSU=y\n' >> common/arch/arm64/configs/x6886.fragment
-python3 - "$SRC/common/BUILD.bazel" <<'PYBUILD'
+if [ "$LTO" = thin ]; then
+  cp "$WS/config/thin.fragment" common/arch/arm64/configs/x6886-thin.fragment
+  python3 "$WS/scripts/patch_binder_dummy.py" "$SRC"
+  python3 "$WS/scripts/patch_ashmem_c_exports.py" "$SRC"
+fi
+python3 - "$SRC/common/BUILD.bazel" "$LTO" <<'PYBUILD'
 import pathlib, re, sys
 p = pathlib.Path(sys.argv[1])
+lto = sys.argv[2]
 s = p.read_text()
 anchor = 'common_kernel(\n    name = "kernel_aarch64",\n'
 if anchor not in s:
@@ -91,10 +100,14 @@ if pre_line not in s:
     print("[+] BUILD.bazel: kernel_aarch64 diberi pre_defconfig_fragments")
 else:
     print("[=] BUILD.bazel sudah punya pre fragment")
-s2 = re.sub(r'^[ \t]*post_defconfig_fragments = \["arch/arm64/configs/x6886-thin\.fragment"\],\n', '', s, flags=re.M)
-if s2 != s:
-    s = s2
-    print("[-] BUILD.bazel: stale ThinLTO post fragment removed")
+if lto == "thin" and post_line not in s:
+    s = s.replace(pre_line, pre_line + post_line, 1)
+    print("[+] BUILD.bazel: ThinLTO post fragment enabled")
+elif lto == "none":
+    s2 = re.sub(r'^[ \t]*post_defconfig_fragments = \["arch/arm64/configs/x6886-thin\.fragment"\],\n', '', s, flags=re.M)
+    if s2 != s:
+        s = s2
+        print("[-] BUILD.bazel: stale ThinLTO post fragment removed")
 p.write_text(s)
 PYBUILD
 grep -n 'x6886.*fragment' common/BUILD.bazel

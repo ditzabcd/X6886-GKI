@@ -59,12 +59,15 @@ hermetic; `--cache_dir` adalah mekanisme cache resmi kleaf. Kuota cache repo
 10 GB; kalau lewat, GitHub cuma memberi peringatan.
 
 Actions → `build-gki` → Run workflow. Default: `common-android16-6.12-2025-12`,
-sublevel `58`, `lto=none` (**default & rekomendasi**, cache hangat ~3 menit;
-hasil terbukti boot = run #21 `9e0e1473…`), `debug_info=none`,
-`config/lightweight.fragment`. Opsi `lto=thin` masih ada tapi **belum terbukti
-boot** (run #26 thin gagal boot), jadi jangan dipakai untuk harian.
+sublevel `58`, `lto=thin` (**eksperimen**, mengikuti pipeline Nyanmaru; ThinLTO
+pernah gagal boot pada perangkat ini, jadi hasil baru belum boleh dianggap
+teruji sebelum bukti live). `lto=none` tetap tersedia dan merupakan kernel
+yang saat ini terbukti boot; cache hangat sekitar 3 menit. Build pertama
+ThinLTO bisa lebih lama daripada none. `debug_info=none`,
+`config/lightweight.fragment`.
 Hasil: `Voltaz-Stable-Low-MitOff-root-r<run>-X6886-slotB.zip` (+ `.sha256`, custom
-flashable recovery: dd `boot_b.img` ke `boot_b` slot B, berisi kernel
+flashable ZIP AnyKernel3 untuk OrangeFox/YARP dan ZIP dd fallback untuk
+`boot_b` slot B, berisi kernel
 `6.12.58-android16-Voltaz-Stable-Low-MitOff-4k` + ramdisk KernelSU root),
 `boot_b.img` (+ `.sha256`), `Image` (+ `.sha256`), `System.map`, `bazel.log`.
 
@@ -77,10 +80,11 @@ Delta disetujui pengguna (20 Des): zram default LZ4, TCP default BBR,
 
 ## Flash (manual, user)
 
-Recovery TWRP: install `Voltaz-Stable-Low-MitOff-root-r<run>-X6886-slotB.zip`
-(dd `boot_b.img` ke `boot_b`, hanya slot `_b`, cek ukuran eksak). Jangan pakai
-AnyKernel3 (recovery X6886 tidak punya `magiskboot`; paket AK3 dihapus, cukup
-ZIP dd). Rollback: ZIP
+Recovery OrangeFox/YARP: install asset berakhiran `-AnyKernel3.zip` (target
+boot, active slot auto; kernel LZ4-legacy, cmdline tidak diubah). ZIP dd
+`Voltaz-Stable-Low-*-root-r<run>-X6886-slotB.zip` tetap tersedia sebagai
+fallback eksplisit untuk `boot_b`. Karena perubahan package belum diuji di HP,
+siapkan rollback sebelum mencoba. Rollback: ZIP
 `Voltaz-Stable-Low-X6886-slotB.zip` atau restore backup via Antumbra DA.
 
 ## Rollback

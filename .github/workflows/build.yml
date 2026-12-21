@@ -165,7 +165,14 @@ jobs:
 
       - name: Bersihkan artefak sebelum simpan cache
         if: always()
-        run: rm -rf kernel-src/bazel-* kernel-src/out 2>/dev/null || true
+        run: |
+          rm -rf kernel-src/bazel-* kernel-src/out 2>/dev/null || true
+          # Output base bazel (di luar kleaf-cache) bisa puluhan GB setelah cold
+          # compile; kleaf-cache sudah disimpan di step sebelumnya, jadi aman
+          # dibuang agar simpan cache source tidak gagal "No space left".
+          rm -rf "$HOME/.cache/bazel" "$HOME/.bazelrc.cache" 2>/dev/null || true
+          rm -rf /tmp/bazel* /tmp/kleaf* 2>/dev/null || true
+          df -h /
 
       - name: Simpan cache source kernel
         # Cache source stabil: kalau restore sudah hit key yang sama, jangan

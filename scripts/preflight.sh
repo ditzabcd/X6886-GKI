@@ -10,7 +10,6 @@ DEBUG_INFO="${DEBUG_INFO:-none}"
 SRC="$WS/kernel-src"
 OUT="$WS/out"
 EXPECT_SUB="${EXPECT_SUB:-58}"
-COMMON_REF="${COMMON_REF:-84b147c8527197079338e8eb617343b49d91fcf9}"
 
 fail() { printf '\n[preflight][FATAL] %s\n' "$*" >&2; exit 1; }
 ok()   { printf '[preflight][ok] %s\n' "$*"; }
@@ -20,13 +19,15 @@ for f in "$WS/$FRAGMENT" "$WS/anykernel/anykernel.sh" \
          "$WS/scripts/build.sh" "$WS/scripts/package.sh" \
          "$WS/scripts/rename_kernel.py" "$WS/scripts/integrate-voidzmount.sh" \
          "$WS/scripts/setup-kernelsu.sh" "$WS/scripts/patches/kernelsu-static.patch" \
-         "$WS/scripts/patch_mitigations.py" "$WS/scripts/patch_vm_defaults.py"; do
+          "$WS/scripts/patch_mitigations.py" "$WS/scripts/patch_vm_defaults.py" \
+          "$WS/scripts/audit-stock-source.sh" "$WS/tests/test_patch_vm_defaults.py"; do
   [ -f "$f" ] || fail "file wajib hilang: $f"
 done
 ok "struktur proyek lengkap"
 
-[ "$COMMON_REF" = "84b147c8527197079338e8eb617343b49d91fcf9" ] \
-  || fail "COMMON_REF tidak cocok dengan source Mahiro yang diaudit (tanpa BORE/POC)"
+python3 -B "$WS/tests/test_patch_vm_defaults.py" \
+  || fail "unit test patch_vm_defaults gagal; hentikan sebelum compile"
+ok "unit test VM defaults lulus"
 
 # 2. alat wajib
 for c in git python3 zip unzip bc bison flex make lz4 zstd curl rsync; do
@@ -55,7 +56,7 @@ KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-4k}"
 [ "$KN" = "6.12.58-android16-Voltaz-Stable-Low-4k" ] \
   || fail "KERNEL_NAME harus persis 6.12.58-android16-Voltaz-Stable-Low-4k"
 [ "${#KN}" -le 65 ] || fail "KERNEL_NAME terlalu panjang (${#KN} > 65)"
-ok "lto=$LTO debug_info=$DEBUG_INFO kernel_name=$KN common_ref=$COMMON_REF"
+ok "lto=$LTO debug_info=$DEBUG_INFO kernel_name=$KN source=stock-ACK"
 
 # 4. guard WiFi + hotspot (tidak boleh hilang dari fragment)
 # Config kernel harus STOCK: mengubah MODULE_SIG_PROTECT_LIST lewat config

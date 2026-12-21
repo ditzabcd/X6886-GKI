@@ -5,8 +5,6 @@ set -euo pipefail
 
 WS="${GITHUB_WORKSPACE:-$(pwd)}"
 ACK_REF="${ACK_REF:-common-android16-6.12-2025-12}"
-COMMON_REPO="${COMMON_REPO:-https://github.com/usermahiro/android_kernel_common.git}"
-COMMON_REF="${COMMON_REF:-84b147c8527197079338e8eb617343b49d91fcf9}"
 EXPECT_SUB="${EXPECT_SUB:-58}"
 LTO="${LTO:-none}"
 DEBUG_INFO="${DEBUG_INFO:-none}"
@@ -44,21 +42,12 @@ for attempt in 1 2 3; do
 done
 [ "$sync_ok" = 1 ] || { echo "FATAL: repo sync failed after 3 attempts"; exit 1; }
 
-step "common source Mahiro ($COMMON_REF; keep source features unchanged)"
-rm -rf common
-common_ok=0
-for attempt in 1 2 3; do
-  if mkdir -p common && git -C common init -q \
-      && git -C common fetch --depth=1 "$COMMON_REPO" "$COMMON_REF" \
-      && git -C common checkout --detach -q FETCH_HEAD; then
-      common_ok=1
-      break
-  fi
-  rm -rf common
-  [ "$attempt" -lt 3 ] && sleep 10
-done
-[ "$common_ok" = 1 ] || { echo "FATAL: clone/checkout Mahiro common failed"; exit 1; }
-[ "$(git -C common rev-parse HEAD)" = "$COMMON_REF" ] || { echo "FATAL: common source ref mismatch"; exit 1; }
+step "stock common source from Android ACK manifest ($ACK_REF)"
+[ -f common/Makefile ] || { echo "FATAL: repo sync tidak menyediakan common/Makefile"; exit 1; }
+if ! bash "$WS/scripts/audit-stock-source.sh" "$SRC"; then
+  echo "FATAL: source common bukan stock bersih (BORE/POC/Reflex/Oplus terdeteksi)"
+  exit 1
+fi
 SUB=$(awk '/^SUBLEVEL = /{print $3}' common/Makefile)
 step "sublevel=$SUB (harap $EXPECT_SUB)"
 [ "$SUB" = "$EXPECT_SUB" ] || { echo "FATAL: sublevel $SUB != $EXPECT_SUB"; exit 1; }

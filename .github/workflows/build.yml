@@ -7,12 +7,6 @@ on:
         description: "Branch manifest ACK (mis. common-android16-6.12-2025-12)"
         required: true
         default: "common-android16-6.12-2025-12"
-      # Mahiro's 6.12 branch head adds BORE. Pin its immediate parent so the
-      # rest of the branch is retained while BORE is absent.
-      common_ref:
-        description: "Pinned Mahiro common source (no BORE)"
-        required: true
-        default: "84b147c8527197079338e8eb617343b49d91fcf9"
       expect_sublevel:
         description: "Sublevel yang wajib cocok (stock live: 58)"
         required: true
@@ -48,7 +42,6 @@ jobs:
     timeout-minutes: 330
     env:
       ACK_REF: ${{ inputs.ack_ref }}
-      COMMON_REF: ${{ inputs.common_ref }}
       EXPECT_SUB: ${{ inputs.expect_sublevel }}
       LTO: ${{ inputs.lto }}
       DEBUG_INFO: ${{ inputs.debug_info }}
@@ -86,7 +79,7 @@ jobs:
           echo "$HOME/bin" >> "$GITHUB_PATH"
           df -h /
 
-      # Gagal cepat: struktur project, alat, disk, guard WiFi, tanpa cloud storage.
+      # Gagal cepat: struktur project, alat, disk, guard source/WiFi, tanpa cloud storage.
       - name: Preflight
         env:
           START_TS: ${{ github.run_id }}
@@ -131,7 +124,7 @@ jobs:
             echo "| item | nilai |"
             echo "| --- | --- |"
             echo "| ACK | \`$ACK_REF\` (sublevel $EXPECT_SUB) |"
-            echo "| common source | \`${COMMON_REF}\` (Mahiro 6.12; source features retained) |"
+            echo "| common source | stock ACK ${ACK_REF} from manifest |"
             echo "| lto / debug_info | \`$LTO\` / \`$DEBUG_INFO\` |"
             echo "| fragment | \`$FRAGMENT\` |"
             echo "| preflight | ${PREFLIGHT_SEC:-?}s |"

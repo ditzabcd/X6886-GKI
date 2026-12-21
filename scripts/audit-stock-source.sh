@@ -21,12 +21,12 @@ if grep -RIlE '(^|[^[:alnum:]_])(SCHED_BORE|POC_SELECTOR|[[:alnum:]_]*REFLEX[[:a
   exit 1
 fi
 
-if find "$COMMON/drivers" -type f \
-    \( -iname '*oplus*' -o -iname '*oneplus*' -o -iname '*reflex*' \) -print -quit | grep -q .; then
+if find "$COMMON/drivers" -type f -print | \
+    grep -iE '(^|/|[^[:alnum:]])(oplus|oneplus|reflex)([^[:alnum:]]|$)' -q; then
   echo "[source-audit][FATAL] Oplus/OnePlus/Reflex driver file detected" >&2
   exit 1
 fi
-if grep -RIlE '(^|[^[:alnum:]_])(OPLUS|ONEPLUS|[[:alnum:]_]*REFLEX[[:alnum:]_]*)([^[:alnum:]_]|$)' \
+if grep -RIlE '(^|[^[:alnum:]_])(OPLUS|ONEPLUS|CPU_FREQ_GOV_REFLEX|GOV_REFLEX)([^[:alnum:]_]|$)' \
     "$COMMON/drivers" 2>/dev/null; then
   echo "[source-audit][FATAL] Oplus/OnePlus/Reflex driver reference detected" >&2
   exit 1

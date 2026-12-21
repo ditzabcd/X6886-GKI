@@ -13,19 +13,10 @@ for f in Kconfig Makefile voidzmount.c voidzmount.h; do
   [ -f "$VZM/$f" ] || { echo "FATAL: $VZM/$f tidak ada"; exit 1; }
 done
 
+rm -rf "$FS/voidzmount"
 mkdir -p "$FS/voidzmount"
-changed=0
-for f in Kconfig Makefile voidzmount.c voidzmount.h; do
-  if ! cmp -s "$VZM/$f" "$FS/voidzmount/$f" 2>/dev/null; then
-    cp "$VZM/$f" "$FS/voidzmount/$f"
-    changed=1
-  fi
-done
-if [ "$changed" = 1 ]; then
-  echo "[+] fs/voidzmount disalin/diperbarui"
-else
-  echo "[=] fs/voidzmount sudah identik (mtime dipertahankan)"
-fi
+cp "$VZM/Kconfig" "$VZM/Makefile" "$VZM/voidzmount.c" "$VZM/voidzmount.h" "$FS/voidzmount/"
+echo "[+] fs/voidzmount disalin"
 
 if ! grep -q 'CONFIG_VOIDZMOUNT' "$FS/Makefile"; then
   printf '\nobj-$(CONFIG_VOIDZMOUNT) += voidzmount/\n' >> "$FS/Makefile"

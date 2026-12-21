@@ -47,25 +47,16 @@ step "default VM: dirty_background_ratio=5, dirty_ratio=15, compaction_proactive
 python3 "$WS/scripts/patch_vm_defaults.py" "$SRC"
 
 step "fragment config: $FRAGMENT (pre_defconfig_fragments, gki_defconfig tidak disentuh)"
-if ! cmp -s "$WS/$FRAGMENT" common/arch/arm64/configs/x6886.fragment; then
-  cp "$WS/$FRAGMENT" common/arch/arm64/configs/x6886.fragment
-else
-  echo "[=] x6886.fragment sudah identik (mtime dipertahankan)"
-fi
+cp "$WS/$FRAGMENT" common/arch/arm64/configs/x6886.fragment
 if [ "$LTO" = "thin" ]; then
   # Thin-only delta adalah POST fragment: RUST mati karena lto_thin_defconfig
   # (bukan karena pre fragment; pre RUST off melanggar cek gki_defconfig
   # RUST_INLINE_HELPERS). Dummy rust_binder harus sudah ada di source.
   [ -f "$WS/config/thin.fragment" ] || { echo "FATAL: config/thin.fragment hilang"; exit 1; }
-  if ! cmp -s "$WS/config/thin.fragment" common/arch/arm64/configs/x6886-thin.fragment; then
-    cp "$WS/config/thin.fragment" common/arch/arm64/configs/x6886-thin.fragment
-  else
-    echo "[=] x6886-thin.fragment sudah identik (mtime dipertahankan)"
-  fi
+  cp "$WS/config/thin.fragment" common/arch/arm64/configs/x6886-thin.fragment
   python3 "$WS/scripts/patch_binder_dummy.py" "$SRC"
   python3 "$WS/scripts/patch_ashmem_c_exports.py" "$SRC"
-  python3 "$WS/scripts/patch_thinlto_cache.py" "$SRC"
-  echo "[+] thin: post fragment x6886-thin.fragment + dummy rust_binder + export ashmem C + ThinLTO cache siap"
+  echo "[+] thin: post fragment x6886-thin.fragment + dummy rust_binder + export ashmem C siap"
 else
   rm -f common/arch/arm64/configs/x6886-thin.fragment
 fi
@@ -74,7 +65,6 @@ import pathlib, re, sys
 p = pathlib.Path(sys.argv[1])
 lto = sys.argv[2]
 s = p.read_text()
-orig = s
 anchor = 'common_kernel(\n    name = "kernel_aarch64",\n'
 if anchor not in s:
     sys.exit("FATAL: tidak menemukan target kernel_aarch64 di BUILD.bazel")
@@ -100,10 +90,7 @@ else:
     if s2 != s:
         s = s2
         print("[-] BUILD.bazel: post fragment thin dihapus untuk LTO none")
-if s != orig:
-    p.write_text(s)
-else:
-    print("[=] BUILD.bazel tidak berubah (mtime dipertahankan)")
+p.write_text(s)
 PYBUILD
 grep -n 'x6886.*fragment' common/BUILD.bazel
 

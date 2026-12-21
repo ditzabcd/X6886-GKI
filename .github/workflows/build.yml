@@ -156,7 +156,7 @@ jobs:
           echo "KLEAF_CACHE_HIT=${{ steps.kleaf_cache.outputs.cache-hit }}" >> "$GITHUB_ENV"
           echo "kleaf --cache_dir sesudah build: $sz"
 
-      - name: Package boot image and AnyKernel3 ZIP
+      - name: Package AnyKernel3 ZIP
         id: package
         run: |
           t0=$(date +%s)
@@ -239,7 +239,6 @@ jobs:
             out/*.sha256
             out/Image
             out/System.map
-            out/boot_b.img
             out/bazel.log
           if-no-files-found: error
           retention-days: 30
@@ -261,4 +260,4 @@ jobs:
           ZIP: ${ZIP_NAME}
           SHA-256 ZIP: ${ZIP_SHA}
           ACK: ${ACK_REF} | sublevel: ${EXPECT_SUB} | lto: ${LTO} | debug_info: ${DEBUG_INFO} | fragment: ${FRAGMENT}
-          Root: KernelSU ramdisk (boot-base/ramdisk-ksu.lz4) | VoidZMount: CONFIG_VOIDZMOUNT=y | WiFi/hotspot fix + MitOff"
+          Root: Existing boot ramdisk is preserved by AnyKernel3 | VoidZMount: CONFIG_VOIDZMOUNT=y | WiFi/hotspot fix + MitOff"

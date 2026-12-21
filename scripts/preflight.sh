@@ -18,24 +18,10 @@ ok()   { printf '[preflight][ok] %s\n' "$*"; }
 for f in "$WS/$FRAGMENT" "$WS/anykernel/anykernel.sh" \
          "$WS/scripts/build.sh" "$WS/scripts/package.sh" \
          "$WS/scripts/rename_kernel.py" "$WS/scripts/integrate-voidzmount.sh" \
-         "$WS/scripts/patch_mitigations.py" "$WS/scripts/mk_boot_img.py" \
-         "$WS/scripts/patch_vm_defaults.py" \
-         "$WS/packaging/update-binary" "$WS/packaging/updater-script" \
-         "$WS/boot-base/header.bin" "$WS/boot-base/ramdisk-ksu.lz4"; do
+         "$WS/scripts/patch_mitigations.py" "$WS/scripts/patch_vm_defaults.py"; do
   [ -f "$f" ] || fail "file wajib hilang: $f"
 done
 ok "struktur proyek lengkap"
-
-# 1b. aset boot-base harus sama dengan yang terbukti boot + root di HP (20 Des)
-[ "$(sha256sum "$WS/boot-base/header.bin" | awk '{print $1}')" = \
-  "5d3dd00d72ff7d3ce8faba364618edeef0d636159311d55076c1d763d426db4f" ] \
-  || fail "boot-base/header.bin berubah dari template terbukti"
-[ "$(sha256sum "$WS/boot-base/ramdisk-ksu.lz4" | awk '{print $1}')" = \
-  "7ced514049c954b80d12c75e3064ed68acf18bf4066fa47440d30ad38af1fe54" ] \
-  || fail "boot-base/ramdisk-ksu.lz4 berubah dari ramdisk KSU terbukti"
-[ "$(od -An -tx1 -N4 "$WS/boot-base/ramdisk-ksu.lz4" | tr -d ' \n')" = "02214c18" ] \
-  || fail "boot-base/ramdisk-ksu.lz4 bukan LZ4 legacy"
-ok "boot-base header + ramdisk KSU cocok dengan yang terbukti di HP"
 
 # 2. alat wajib
 for c in git python3 zip unzip bc bison flex make lz4 zstd curl rsync; do
@@ -125,15 +111,11 @@ grep -q 'scripts/patch_vm_defaults.py' "$WS/scripts/build.sh" \
   || fail "scripts/build.sh tidak memanggil patch_vm_defaults.py (VM defaults tidak diterapkan)"
 grep -q 'scripts/patch_mitigations.py' "$WS/scripts/build.sh" \
   || fail "scripts/build.sh tidak memanggil patch_mitigations.py (mitigations=off)"
-grep -q 'scripts/mk_boot_img.py' "$WS/scripts/package.sh" \
-  || fail "scripts/package.sh tidak memakai mk_boot_img.py (boot_b.img aligned)"
 grep -q 'cache_dir' "$WS/scripts/build.sh" \
   || fail "scripts/build.sh tidak memakai kleaf --cache_dir (incremental build hilang)"
-grep -q '@EXPECTED_SIZE@' "$WS/packaging/update-binary" \
-  || fail "packaging/update-binary kehilangan placeholder @EXPECTED_SIZE@"
-grep -q '/dev/block/by-name/boot_b' "$WS/packaging/update-binary" \
-  || fail "packaging/update-binary tidak menulis ke boot_b"
-ok "guard WiFi/hotspot + VoidZMount + MitOff + dd boot_b slot B + cache_dir ada"
+grep -q 'Image.lz4' "$WS/scripts/package.sh" \
+  || fail "AnyKernel3 package tidak menghasilkan Image.lz4"
+ok "guard WiFi/hotspot + VoidZMount + MitOff + AnyKernel3 + cache_dir ada"
 
 # 4b. patch_cmdline dilarang: pernah bikin bootloop di X6886 (19 Des).
 if grep -qE '^\s*patch_cmdline' "$WS/anykernel/anykernel.sh"; then

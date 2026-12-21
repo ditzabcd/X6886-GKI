@@ -60,6 +60,11 @@ case "$LTO" in
       || fail "scripts/patch_binder_dummy.py hilang (dummy rust_binder untuk branch 2025-12)"
     grep -q 'scripts/patch_binder_dummy.py' "$WS/scripts/build.sh" \
       || fail "scripts/build.sh tidak memanggil patch_binder_dummy.py"
+    # ASHMEM_C tidak mengekspor helper ashmem Rust -> KMI strict gagal.
+    [ -f "$WS/scripts/patch_ashmem_c_exports.py" ] \
+      || fail "scripts/patch_ashmem_c_exports.py hilang (export ashmem C untuk thin)"
+    grep -q 'scripts/patch_ashmem_c_exports.py' "$WS/scripts/build.sh" \
+      || fail "scripts/build.sh tidak memanggil patch_ashmem_c_exports.py"
     grep -q 'x6886-thin.fragment' "$WS/scripts/build.sh" \
       || fail "scripts/build.sh tidak memasang post fragment x6886-thin.fragment"
     ;;

@@ -55,7 +55,8 @@ if [ "$LTO" = "thin" ]; then
   [ -f "$WS/config/thin.fragment" ] || { echo "FATAL: config/thin.fragment hilang"; exit 1; }
   cp "$WS/config/thin.fragment" common/arch/arm64/configs/x6886-thin.fragment
   python3 "$WS/scripts/patch_binder_dummy.py" "$SRC"
-  echo "[+] thin: post fragment x6886-thin.fragment + dummy rust_binder siap"
+  python3 "$WS/scripts/patch_ashmem_c_exports.py" "$SRC"
+  echo "[+] thin: post fragment x6886-thin.fragment + dummy rust_binder + export ashmem C siap"
 else
   rm -f common/arch/arm64/configs/x6886-thin.fragment
 fi

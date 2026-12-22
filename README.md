@@ -59,7 +59,10 @@ karena kleaf menolak lewat cek `savedefconfig does not match`). Target
 
 Alur CI mengikuti pola Nyanmaru: free-disk-space, cache Bazel
 (`~/.cache/bazel` dengan `restore-keys` per ACK/LTO), build, lalu upload
-AnyKernel3 ZIP sebagai artifact. Cache source dan kleaf output besar sengaja tidak disimpan;
+AnyKernel3 ZIP sebagai artifact. `ccache` tidak dipasang untuk jalur Bazel/Kleaf:
+Mahiro memakainya pada build legacy `make`, sedangkan jalur Bazel memakai disk
+cache yang sudah dikonfigurasi di workflow ini. Cache source dan kleaf output
+besar sengaja tidak disimpan;
 sync source dilakukan tiap run agar waktu transfer arsip besar tidak memakan
 waktu. Jadi run pertama/cold bisa lebih lama. Default sekarang LTO `thin`,
 selaras dengan konfigurasi build eksperimen; ThinLTO pada ACK stock

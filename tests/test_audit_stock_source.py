@@ -78,6 +78,21 @@ class StockSourceAuditTest(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
 
+    def test_upstream_bpftool_nomount_and_fs_nodoc_are_allowed(self):
+        result = self.run_audit(
+            {
+                "tools/bpf/bpftool/main.c": '{ "nomount", no_argument },\n',
+                "Documentation/filesystems/porting.rst": "FS_NOMOUNT is gone.\n",
+            }
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_standalone_nomount_filesystem_is_rejected(self):
+        result = self.run_audit(
+            {"fs/nomount/Makefile": "obj-y += nomount.o\n"}
+        )
+        self.assertNotEqual(result.returncode, 0)
+
     def test_missing_voidzmount_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             common = pathlib.Path(tmp) / "common"

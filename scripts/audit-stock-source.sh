@@ -30,9 +30,14 @@ if grep -RInEi --exclude-dir=.git 'CONFIG_CPU_FREQ_GOV_REFLEX|CPU_FREQ_GOV_REFLE
   exit 1
 fi
 
-if grep -RInEi --exclude-dir=.git --exclude-dir=voidzmount \
-    'CONFIG_NOMOUNT|nomount|NoMount' "$COMMON"; then
-  echo "[source-audit][FATAL] NoMount source or reference detected" >&2
+if find "$COMMON/fs" -mindepth 1 -maxdepth 1 \
+    \( -iname '*nomount*' -o -iname 'nomount' \) -print -quit | grep -q .; then
+  echo "[source-audit][FATAL] standalone NoMount filesystem source detected" >&2
+  exit 1
+fi
+if grep -nEi 'CONFIG_NOMOUNT|source[[:space:]]+"?fs/nomount|obj-.*nomount' \
+    "$COMMON/fs/Kconfig" "$COMMON/fs/Makefile"; then
+  echo "[source-audit][FATAL] standalone NoMount is wired into fs Kconfig/Makefile" >&2
   exit 1
 fi
 

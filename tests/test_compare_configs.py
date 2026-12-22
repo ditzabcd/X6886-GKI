@@ -38,6 +38,10 @@ class CompareConfigsTest(unittest.TestCase):
         result = self.compare(baseline, built)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
+    def test_blank_section_separator_is_allowed(self):
+        result = self.compare("CONFIG_MODULES=y\n", "CONFIG_MODULES=y\n\n")
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
     def test_unreviewed_kernelsu_option_is_rejected(self):
         result = self.compare("CONFIG_MODULES=y\n", "CONFIG_MODULES=y\nCONFIG_KSU_DEBUG=y\n")
         self.assertNotEqual(result.returncode, 0)

@@ -13,6 +13,8 @@ from pathlib import Path
 CONFIG_VALUE = r'(?:"(?:\\.|[^"\\])*"|[^\s]+)'
 
 COMMON_ALLOW = (
+    # Kconfig may add/remove blank section separators; they carry no setting.
+    r"^$",
     r"^CONFIG_(CC_VERSION_TEXT|CC_VERSION|LD_VERSION|AS_VERSION|CLANG_VERSION|GCC_VERSION|LLD_VERSION|LOCALVERSION|LOCALVERSION_AUTO|KSU)=" + CONFIG_VALUE + r"$",
     r"^# CONFIG_KSU is not set$",
     r"^CONFIG_LTO(_NONE|_CLANG|_CLANG_THIN|_CLANG_FULL)?=" + CONFIG_VALUE + r"$",

@@ -14,7 +14,8 @@ if find "$COMMON/kernel/sched" -type f \
   exit 1
 fi
 
-if grep -RInEi --exclude-dir=.git 'CONFIG_SCHED_BORE|SCHED_BORE|sched_bore|bore\.o|bore\.c|CONFIG_SCHED_POC_SELECTOR|sched_poc_selector|poc_selector' "$COMMON"; then
+if grep -RInEi --exclude-dir=.git --exclude-dir=.github \
+    'CONFIG_SCHED_BORE|SCHED_BORE|sched_bore|bore\.o|bore\.c|CONFIG_SCHED_POC_SELECTOR|sched_poc_selector|poc_selector' "$COMMON"; then
   echo "[source-audit][FATAL] BORE/POC source or config reference detected" >&2
   exit 1
 fi

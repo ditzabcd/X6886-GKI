@@ -66,6 +66,12 @@ class StockSourceAuditTest(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
 
+    def test_workflow_audit_text_does_not_count_as_kernel_source(self):
+        result = self.run_audit(
+            {".github/workflows/prepare.yml": "test ! -e kernel/sched/poc_selector.c\n"}
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_nomount_reference_is_rejected(self):
         result = self.run_audit(
             {"fs/Makefile": "obj-$(CONFIG_NOMOUNT) += nomount/\n"}

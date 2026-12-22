@@ -46,6 +46,9 @@ done
 
 step "replace ACK common with pinned X6886 Mahiro source ($SOURCE_REF)"
 [ -f common/Makefile ] || { echo "FATAL: repo sync tidak menyediakan common/Makefile"; exit 1; }
+ACK_DEFCONFIG="common/arch/arm64/configs/gki_defconfig"
+[ -s "$ACK_DEFCONFIG" ] || { echo "FATAL: ACK gki_defconfig hilang sebelum source replacement"; exit 1; }
+cp "$ACK_DEFCONFIG" "$OUT/gki_defconfig.ack"
 if git -C common remote get-url x6886-source >/dev/null 2>&1; then
   git -C common remote set-url x6886-source "$SOURCE_REPO"
 else
@@ -55,6 +58,10 @@ git -C common fetch --no-tags --depth=1 x6886-source "$SOURCE_REF"
 SOURCE_SHA="$(git -C common rev-parse FETCH_HEAD)"
 git -C common checkout --detach "$SOURCE_SHA"
 echo "X6886 common source commit: $SOURCE_SHA"
+cmp -s "$OUT/gki_defconfig.ack" "$ACK_DEFCONFIG" || cp "$OUT/gki_defconfig.ack" "$ACK_DEFCONFIG"
+cmp -s "$OUT/gki_defconfig.ack" "$ACK_DEFCONFIG" \
+  || { echo "FATAL: failed to restore ACK gki_defconfig"; exit 1; }
+echo "Restored manifest ACK gki_defconfig for X6886 config baseline"
 if ! bash "$WS/scripts/audit-stock-source.sh" "$SRC"; then
   echo "FATAL: X6886 source audit failed (BORE/POC/Reflex/Oplus or VoidZMount integration issue)"
   exit 1

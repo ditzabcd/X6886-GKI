@@ -69,6 +69,13 @@ class CompareConfigsTest(unittest.TestCase):
         result = self.compare(baseline, built)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
+    def test_mahiro_defconfig_extra_namespace_change_is_rejected(self):
+        baseline = "# CONFIG_SYSVIPC is not set\n"
+        built = "CONFIG_SYSVIPC=y\n"
+        result = self.compare(baseline, built, "thin")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("CONFIG_SYSVIPC=y", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,12 +25,14 @@ on:
         default: "config/lightweight.fragment"
         options:
           - config/lightweight.fragment
-      create_release:
-        type: boolean
-        default: true
+      release_type:
+        description: "Hasilkan artifact saja atau terbitkan release"
+        type: choice
+        options: ["Action", "Pre-Release", "Release"]
+        default: "Action"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-gki-${{ github.ref }}
@@ -46,6 +48,7 @@ jobs:
       LTO: ${{ inputs.lto }}
       DEBUG_INFO: ${{ inputs.debug_info }}
       FRAGMENT: ${{ inputs.fragment }}
+      RELEASE_TYPE: ${{ inputs.release_type }}
       NAME: Voltaz-Stable-Low
       KERNEL_NAME: 6.12.58-android16-Voltaz-Stable-Low-4k
       PKG_NAME: Voltaz-Stable-Low-${{ inputs.lto }}-root-r${{ github.run_number }}
@@ -126,6 +129,7 @@ jobs:
             echo "| ACK | \`$ACK_REF\` (sublevel $EXPECT_SUB) |"
             echo "| common source | stock ACK ${ACK_REF} from manifest |"
             echo "| lto / debug_info | \`$LTO\` / \`$DEBUG_INFO\` |"
+            echo "| release mode | \`$RELEASE_TYPE\` |"
             echo "| fragment | \`$FRAGMENT\` |"
             echo "| preflight | ${PREFLIGHT_SEC:-?}s |"
             echo "| compile | ${COMPILE_SEC:-?}s |"
@@ -142,11 +146,11 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload artifact
+      - name: Upload build artifact
         if: ${{ steps.package.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Voltaz-Stable-Low-r${{ github.run_number }}
+          name: Voltaz-Stable-Low-r${{ github.run_number }}-a${{ github.run_attempt }}
           path: |
             out/*.zip
             out/*.sha256
@@ -156,16 +160,48 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Release
-        if: ${{ inputs.create_release && steps.package.outcome == 'success' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  release:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_type != 'Action' }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_NO_UPDATE_NOTIFIER: "1"
+      GH_NO_EXTENSION_UPDATE_NOTIFIER: "1"
+      GH_TELEMETRY: "0"
+      RELEASE_TYPE: ${{ inputs.release_type }}
+      ACK_REF: ${{ inputs.ack_ref }}
+      EXPECT_SUB: ${{ inputs.expect_sublevel }}
+      LTO: ${{ inputs.lto }}
+      DEBUG_INFO: ${{ inputs.debug_info }}
+      FRAGMENT: ${{ inputs.fragment }}
+      KERNEL_NAME: 6.12.58-android16-Voltaz-Stable-Low-4k
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Voltaz-Stable-Low-r${{ github.run_number }}-a${{ github.run_attempt }}
+          path: release-assets
+
+      - name: Create release
         run: |
+          set -euo pipefail
+          shopt -s nullglob
+          zip_files=(release-assets/*.zip)
+          checksum_files=(release-assets/*.sha256)
+          ((${#zip_files[@]} == 1)) || { echo "expected one AnyKernel3 ZIP" >&2; exit 1; }
+          ((${#checksum_files[@]} == 1)) || { echo "expected one SHA-256 file" >&2; exit 1; }
           TS="$(date -u +%Y%m%d-%H%M%S)"
           TAG="build-r${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-${TS}"
-          ZIP_NAME="$(basename out/*.zip)"
-          ZIP_SHA="$(sha256sum out/*.zip | awk '{print $1}')"
-          gh release create "$TAG" out/*.zip out/*.sha256 \
+          ZIP_NAME="$(basename "${zip_files[0]}")"
+          ZIP_SHA="$(awk 'NR==1 {print $1}' "${checksum_files[0]}")"
+          release_flags=()
+          if [[ "$RELEASE_TYPE" == "Pre-Release" ]]; then
+            release_flags+=(--prerelease)
+          fi
+          gh release create "$TAG" "${zip_files[@]}" "${checksum_files[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --title "Voltaz-Stable-Low build #${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT}, ${TS})" \
             --notes "Voltaz-Stable-Low | Build #${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT}) | commit ${GITHUB_SHA:0:7}
@@ -173,4 +209,5 @@ jobs:
           ZIP: ${ZIP_NAME}
           SHA-256 ZIP: ${ZIP_SHA}
           ACK: ${ACK_REF} | sublevel: ${EXPECT_SUB} | lto: ${LTO} | debug_info: ${DEBUG_INFO} | fragment: ${FRAGMENT}
-          Root: KernelSU Next integrated | VoidZMount: CONFIG_VOIDZMOUNT=y | WiFi/hotspot fix | mitigations remain OFF (not in kernel name)"
+          Root: KernelSU Next integrated | VoidZMount: CONFIG_VOIDZMOUNT=y | WiFi/hotspot fix | mitigations remain OFF (not in kernel name)" \
+            "${release_flags[@]}"

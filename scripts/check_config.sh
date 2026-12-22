@@ -19,6 +19,7 @@ ok()   { printf '[config][ok] %s\n' "$*"; }
 
 [ -f "$BASE" ] || fail "baseline hilang: $BASE"
 [ -f "$OUT/Image" ] || fail "out/Image tidak ada"
+[ -f "$WS/scripts/compare_configs.py" ] || fail "scripts/compare_configs.py hilang"
 # Urutan: extract-ikconfig dari source (lokasinya beda antar-tree: common/scripts
 # atau scripts/), lalu fallback python yang membaca blok IKCFG di Image.
 (
@@ -58,14 +59,6 @@ case "$LTO" in
 esac
 ok "pilihan LTO=$LTO terverifikasi di config hasil build"
 
-# Perbedaan yang wajar: versi toolchain, nama/versi kernel, header komentar,
-# baris pilihan LTO (diverifikasi di atas), dan delta yang disetujui pengguna
-# (zram default LZ4 + TCP default BBR; diverifikasi di bawah).
-ALLOW='^CONFIG_(CC_VERSION_TEXT|CC_VERSION|LD_VERSION|AS_VERSION|CLANG_VERSION|GCC_VERSION|LLD_VERSION|LOCALVERSION|LOCALVERSION_AUTO|KSU)=|^# CONFIG_KSU is not set$|^CONFIG_LTO(_NONE|_CLANG|_CLANG_THIN|_CLANG_FULL)?=|^# CONFIG_LTO(_NONE|_CLANG|_CLANG_THIN|_CLANG_FULL)? is not set$|^# Linux/arm64|^CONFIG_ZRAM_DEF_COMP(_LZ4|_LZORLE)?=|^# CONFIG_ZRAM_DEF_COMP(_LZ4|_LZORLE)? is not set$|^CONFIG_DEFAULT_(BBR|CUBIC)=|^# CONFIG_DEFAULT_(BBR|CUBIC) is not set$|^CONFIG_DEFAULT_TCP_CONG=|^CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=|^# CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY is not set$'
-if [ "$LTO" = thin ]; then
-  ALLOW+='|^CONFIG_RUST=|^# CONFIG_RUST is not set$|^CONFIG_RUST_[A-Z0-9_]+=|^# CONFIG_RUST_[A-Z0-9_]+ is not set$|^CONFIG_RUSTC_[A-Z0-9_]+=|^# CONFIG_RUSTC_[A-Z0-9_]+ is not set$|^CONFIG_ASHMEM_(RUST|C)=|^# CONFIG_ASHMEM_(RUST|C) is not set$|^CONFIG_ANDROID_BINDER_IPC_RUST=|^# CONFIG_ANDROID_BINDER_IPC_RUST is not set$|^CONFIG_BINDGEN_VERSION_TEXT=|^CONFIG_(GENKSYMS|GENDWARFKSYMS)=|^# CONFIG_(GENKSYMS|GENDWARFKSYMS) is not set$|^CONFIG_BLK_DEV_RUST_NULL=|^# CONFIG_BLK_DEV_RUST_NULL is not set$|^CONFIG_FRAME_WARN='
-fi
-
 # Delta disetujui wajib benar-benar terpasang.
 grep -q '^CONFIG_ZRAM_DEF_COMP_LZ4=y$' "$NEW" || fail "zram default LZ4 tidak aktif"
 ! grep -q '^CONFIG_ZRAM_DEF_COMP_LZORLE=y$' "$NEW" || fail "zram default LZORLE masih aktif"
@@ -76,15 +69,5 @@ grep -q '^CONFIG_DEFAULT_TCP_CONG="bbr"$' "$NEW" || fail 'CONFIG_DEFAULT_TCP_CON
 grep -q '^CONFIG_KSU=y$' "$NEW" || fail "KernelSU Next CONFIG_KSU=y tidak aktif"
 ok "delta disetujui terverifikasi: zram=LZ4, TCP default=BBR"
 
-diff_out=$(diff -u "$BASE" "$NEW" --label baseline --label built || true)
-[ -z "$diff_out" ] && { ok "config IDENTIK dengan baseline"; exit 0; }
-
-bad=$(printf '%s\n' "$diff_out" | grep -E '^[+-]' | grep -vE '^(---|\+\+\+)' | \
-  awk -v allow="$ALLOW" '{ body=substr($0,2); if (body !~ allow) print $0 }' || true)
-count_bad=$(printf '%s' "$bad" | grep -c '^' || true)
-
-if [ -n "$bad" ] && [ "$count_bad" -gt 0 ]; then
-  printf '%s\n' "$bad" | head -40
-  fail "$count_bad baris config beda dari baseline -> risiko gagal boot; kembalikan ke stock"
-fi
-ok "config sama dengan baseline (hanya versi/nama yang beda)"
+python3 "$WS/scripts/compare_configs.py" "$BASE" "$NEW" --lto "$LTO" \
+  || fail "config hasil build berbeda dari baseline di luar delta yang diizinkan"

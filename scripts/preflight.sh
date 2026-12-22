@@ -20,6 +20,7 @@ for f in "$WS/$FRAGMENT" "$WS/anykernel/anykernel.sh" \
          "$WS/scripts/rename_kernel.py" "$WS/scripts/integrate-voidzmount.sh" \
          "$WS/scripts/setup-kernelsu.sh" "$WS/scripts/patches/kernelsu-static.patch" \
           "$WS/scripts/patch_mitigations.py" "$WS/scripts/patch_vm_defaults.py" \
+          "$WS/scripts/compare_configs.py" "$WS/tests/test_compare_configs.py" \
           "$WS/scripts/audit-stock-source.sh" "$WS/tests/test_patch_vm_defaults.py" \
           "$WS/tests/test_audit_stock_source.py"; do
   [ -f "$f" ] || fail "file wajib hilang: $f"
@@ -30,7 +31,9 @@ python3 -B "$WS/tests/test_patch_vm_defaults.py" \
   || fail "unit test patch_vm_defaults gagal; hentikan sebelum compile"
 python3 -B "$WS/tests/test_audit_stock_source.py" \
   || fail "unit test audit source gagal; hentikan sebelum compile"
-ok "unit tests VM defaults + source audit lulus"
+python3 -B "$WS/tests/test_compare_configs.py" \
+  || fail "unit test config comparator gagal; hentikan sebelum compile"
+ok "unit tests VM defaults + source audit + config comparator lulus"
 
 # 2. alat wajib
 for c in git python3 zip unzip bc bison flex make lz4 zstd curl rsync; do

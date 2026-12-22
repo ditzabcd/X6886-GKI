@@ -12,8 +12,9 @@ masuk dan diaudit sebelum compile. Kernel name tepat
 
 | Path | Fungsi |
 | --- | --- |
-| `.github/workflows/build.yml` | workflow_dispatch: sync stock ACK manifest common → source audit → KernelSU Next/VoidZMount → bazel → X6886 gates → AnyKernel3 ZIP + release |
+| `.github/workflows/build.yml` | workflow_dispatch: sync stock ACK manifest common → source audit → KernelSU Next/VoidZMount → bazel → X6886 gates → artifact; optional separate release job |
 | `scripts/build.sh` | gunakan common stock dari manifest ACK → audit source → setup KernelSU Next → patch VM defaults → integrasi VoidZMount → compile → config/KMI gates → rename → WiFi + mitigations off |
+| `scripts/check_config.sh` + `scripts/compare_configs.py` | periksa config di dalam Image terhadap baseline live dengan allowlist terbatas; perubahan config lain tetap menggagalkan build |
 | `scripts/audit-stock-source.sh` | tolak source yang memuat BORE/POC/Reflex atau driver/reference Oplus/OnePlus |
 | `scripts/setup-kernelsu.sh` | setup KernelSU Next gaya Nyanmaru, linkage patch, Kbuild guard warning-only |
 | `scripts/patch_vm_defaults.py` | patch source default `dirty_background_ratio=5`, `dirty_ratio=15`, `compaction_proactiveness=0` + verifikasi nilainya di `Image`; unit test dijalankan di preflight |
@@ -28,9 +29,10 @@ masuk dan diaudit sebelum compile. Kernel name tepat
 - KernelSU Next is built into the kernel (`CONFIG_KSU=y`) using the Nyanmaru
   setup method. AnyKernel3 still replaces only the kernel and preserves the
   current boot ramdisk, which already contains the X6886 KernelSU Next LKM.
-  That built-in-plus-existing-LKM combination has not yet been built or tested
-  on-device; do not flash until the CI artifact and boot/root behavior are
-  reviewed. Keep the known-good `boot_b` rollback ready.
+  ThinLTO compilation and KMI passed once, but config validation failed before
+  packaging; the integrated build has not passed all gates or been tested
+  on-device. Do not flash until a complete CI artifact and boot/root behavior
+  are reviewed. Keep the known-good `boot_b` rollback ready.
 - `MODULES`, `MODVERSIONS`, `MODULE_SIG`, `KPROBES`, `KALLSYMS_ALL`, `DEBUG_FS`,
   and `TRACING` are not disabled. KMI/config checks remain active; the
   Nyanmaru `kconfig_check=none` and protected-export bypass are not copied.
@@ -55,9 +57,9 @@ karena kleaf menolak lewat cek `savedefconfig does not match`). Target
 `//common:kernel_aarch64/Image` memakai `--config=fast --config=stamp`, Image dari
 `bazel-bin/common/kernel_aarch64/Image`.
 
-Alur CI mengikuti pola Nyanmaru: free-disk-space, satu cache Bazel
-(`~/.cache/bazel` dengan `restore-keys` per ACK/LTO), lalu build dan upload
-AnyKernel3 ZIP. Cache source dan kleaf output besar sengaja tidak disimpan;
+Alur CI mengikuti pola Nyanmaru: free-disk-space, cache Bazel
+(`~/.cache/bazel` dengan `restore-keys` per ACK/LTO), build, lalu upload
+AnyKernel3 ZIP sebagai artifact. Cache source dan kleaf output besar sengaja tidak disimpan;
 sync source dilakukan tiap run agar waktu transfer arsip besar tidak memakan
 waktu. Jadi run pertama/cold bisa lebih lama. Default sekarang LTO `thin`,
 selaras dengan konfigurasi build eksperimen; ThinLTO pada ACK stock
@@ -65,13 +67,17 @@ X6886 sebelumnya gagal boot, jadi build baru tetap eksperimen sampai diuji.
 Pilihan `none` tetap tersedia. Patch CPU mitigation tetap OFF, tetapi kernel
 name tidak memuat suffix `MitOff` atau `Thin`.
 
-Actions → `build-gki` → Run workflow. Default manifest:
+Actions → `build-gki` → Run workflow. Pilih `Action` untuk artifact saja,
+`Pre-Release` untuk menerbitkan pre-release, atau `Release` untuk release
+normal. Default manifest:
 `common-android16-6.12-2025-12`, sublevel `58`, stock common source from manifest,
 `lto=thin` (default), `debug_info=none`,
-`config/lightweight.fragment`. Hasil:
+`config/lightweight.fragment`. Hasil artifact:
 `Voltaz-Stable-Low-thin-root-r<run>-X6886-AnyKernel3.zip` (+ `.sha256`), berisi kernel
 `6.12.58-android16-Voltaz-Stable-Low-4k`; raw `Image`,
-`System.map`, dan `bazel.log` tersedia sebagai artifact CI (bukan installer).
+`System.map`, dan `bazel.log` tersedia untuk inspeksi CI. Release dibuat di job
+terpisah hanya jika `Pre-Release` atau `Release` dipilih, menggunakan tag yang
+mencatat run dan attempt.
 
 Tweak yang dipertahankan dari pipeline kernel terbukti di HP: WiFi/hotspot
 (`protected_symbol_exports_count=0`), `cpu_mitigations=0` (MitOff), VoidZMount

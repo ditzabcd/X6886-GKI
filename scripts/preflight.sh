@@ -17,7 +17,7 @@ ok()   { printf '[preflight][ok] %s\n' "$*"; }
 # 1. struktur proyek
 for f in "$WS/$FRAGMENT" "$WS/anykernel/anykernel.sh" \
          "$WS/scripts/build.sh" "$WS/scripts/package.sh" \
-         "$WS/scripts/rename_kernel.py" "$WS/scripts/integrate-voidzmount.sh" \
+         "$WS/scripts/rename_kernel.py" \
          "$WS/scripts/setup-kernelsu.sh" "$WS/scripts/patches/kernelsu-static.patch" \
           "$WS/scripts/patch_mitigations.py" "$WS/scripts/patch_vm_defaults.py" \
           "$WS/scripts/compare_configs.py" "$WS/tests/test_compare_configs.py" \
@@ -62,7 +62,7 @@ KN="${KERNEL_NAME:-6.12.58-android16-Voltaz-Stable-Low-4k}"
 [ "$KN" = "6.12.58-android16-Voltaz-Stable-Low-4k" ] \
   || fail "KERNEL_NAME harus persis 6.12.58-android16-Voltaz-Stable-Low-4k"
 [ "${#KN}" -le 65 ] || fail "KERNEL_NAME terlalu panjang (${#KN} > 65)"
-ok "lto=$LTO debug_info=$DEBUG_INFO kernel_name=$KN source=stock-ACK"
+ok "lto=$LTO debug_info=$DEBUG_INFO kernel_name=$KN source=ditzabcd/android_kernel_common"
 
 # 4. guard WiFi + hotspot (tidak boleh hilang dari fragment)
 # Config kernel harus STOCK: mengubah MODULE_SIG_PROTECT_LIST lewat config
@@ -111,7 +111,7 @@ grep -q -- '--disk_cache=' "$WS/scripts/build.sh" \
   || fail "scripts/build.sh tidak memakai Bazel disk cache"
 grep -q 'Image.lz4' "$WS/scripts/package.sh" \
   || fail "AnyKernel3 package tidak menghasilkan Image.lz4"
-ok "guard WiFi/hotspot + KernelSU Next + VoidZMount + MitOff + AnyKernel3 + Bazel cache ada"
+ok "guard WiFi/hotspot + KernelSU Next + source-integrated VoidZMount + MitOff + AnyKernel3 + Bazel cache ada"
 
 # 4b. patch_cmdline dilarang: pernah bikin bootloop di X6886 (19 Des).
 if grep -qE '^\s*patch_cmdline' "$WS/anykernel/anykernel.sh"; then

@@ -11,6 +11,10 @@ on:
         description: "Sublevel yang wajib cocok (stock live: 58)"
         required: true
         default: "58"
+      source_ref:
+        description: "Pinned commit in ditzabcd/android_kernel_common (x6886-clean)"
+        required: true
+        default: "e3ae765a159b9ec0debf392975865f46dd547779"
       lto:
         type: choice
         default: "thin"
@@ -45,6 +49,8 @@ jobs:
     env:
       ACK_REF: ${{ inputs.ack_ref }}
       EXPECT_SUB: ${{ inputs.expect_sublevel }}
+      SOURCE_REPO: https://github.com/ditzabcd/android_kernel_common.git
+      SOURCE_REF: ${{ inputs.source_ref }}
       LTO: ${{ inputs.lto }}
       DEBUG_INFO: ${{ inputs.debug_info }}
       FRAGMENT: ${{ inputs.fragment }}
@@ -127,7 +133,7 @@ jobs:
             echo "| item | nilai |"
             echo "| --- | --- |"
             echo "| ACK | \`$ACK_REF\` (sublevel $EXPECT_SUB) |"
-            echo "| common source | stock ACK ${ACK_REF} from manifest |"
+            echo "| common source | ditzabcd/android_kernel_common @ ${SOURCE_REF} |"
             echo "| lto / debug_info | \`$LTO\` / \`$DEBUG_INFO\` |"
             echo "| release mode | \`$RELEASE_TYPE\` |"
             echo "| fragment | \`$FRAGMENT\` |"

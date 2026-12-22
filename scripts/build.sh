@@ -6,6 +6,8 @@ set -euo pipefail
 WS="${GITHUB_WORKSPACE:-$(pwd)}"
 ACK_REF="${ACK_REF:-common-android16-6.12-2025-12}"
 EXPECT_SUB="${EXPECT_SUB:-58}"
+SOURCE_REPO="${SOURCE_REPO:-https://github.com/ditzabcd/android_kernel_common.git}"
+SOURCE_REF="${SOURCE_REF:-e3ae765a159b9ec0debf392975865f46dd547779}"
 LTO="${LTO:-none}"
 DEBUG_INFO="${DEBUG_INFO:-none}"
 FRAGMENT="${FRAGMENT:-config/lightweight.fragment}"
@@ -42,10 +44,19 @@ for attempt in 1 2 3; do
 done
 [ "$sync_ok" = 1 ] || { echo "FATAL: repo sync failed after 3 attempts"; exit 1; }
 
-step "stock common source from Android ACK manifest ($ACK_REF)"
+step "replace ACK common with pinned X6886 Mahiro source ($SOURCE_REF)"
 [ -f common/Makefile ] || { echo "FATAL: repo sync tidak menyediakan common/Makefile"; exit 1; }
+if git -C common remote get-url x6886-source >/dev/null 2>&1; then
+  git -C common remote set-url x6886-source "$SOURCE_REPO"
+else
+  git -C common remote add x6886-source "$SOURCE_REPO"
+fi
+git -C common fetch --no-tags --depth=1 x6886-source "$SOURCE_REF"
+SOURCE_SHA="$(git -C common rev-parse FETCH_HEAD)"
+git -C common checkout --detach "$SOURCE_SHA"
+echo "X6886 common source commit: $SOURCE_SHA"
 if ! bash "$WS/scripts/audit-stock-source.sh" "$SRC"; then
-  echo "FATAL: source common bukan stock bersih (BORE/POC/Reflex/Oplus terdeteksi)"
+  echo "FATAL: X6886 source audit failed (BORE/POC/Reflex/Oplus or VoidZMount integration issue)"
   exit 1
 fi
 SUB=$(awk '/^SUBLEVEL = /{print $3}' common/Makefile)
@@ -55,9 +66,6 @@ grep -q '^PATCHLEVEL = 12$' common/Makefile || { echo "FATAL: bukan 6.12"; exit 
 
 step "KernelSU Next setup (Nyanmaru method; in-kernel CONFIG_KSU=y)"
 bash "$WS/scripts/setup-kernelsu.sh" "$SRC"
-
-step "integrasi VoidZMount (source verbatim)"
-sh "$WS/scripts/integrate-voidzmount.sh" "$SRC" "$WS/VoidZMount/src"
 
 step "default VM: dirty_background_ratio=5, dirty_ratio=15, compaction_proactiveness=0, swappiness=45"
 python3 "$WS/scripts/patch_vm_defaults.py" "$SRC"

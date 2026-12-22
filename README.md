@@ -1,26 +1,29 @@
 # Voltaz-Stable-Low — X6886
 
-Build memakai `common` stock dari manifest ACK
-`common-android16-6.12-2025-12`, untuk Infinix X6886 (MT6789), XOS 16
+Build memakai source fork Mahiro yang dibersihkan di
+`ditzabcd/android_kernel_common`, untuk Infinix X6886 (MT6789), XOS 16
 `X6886-16.3.0.165SP09(OP007PF001AZ)`, slot B. Build hanya di GitHub Actions.
-Tidak ada build lokal, NDK, atau SDK di mesin lokal. Source custom Mahiro tidak
-dipakai; BORE, POC Selector, Reflex Governor, serta driver Oplus/OnePlus tidak
-masuk dan diaudit sebelum compile. Kernel name tepat
+Tidak ada build lokal, NDK, atau SDK di mesin lokal. Source branch `x6886-clean`
+dipin ke `e3ae765a159b9ec0debf392975865f46dd547779` untuk reproduksibilitas;
+diturunkan dari `usermahiro/android_kernel_common` branch `6.12`, dengan BORE
+dan POC Selector direvert pada source level, serta VoidZMount dipasang langsung
+di `common/fs/`. Audit source memverifikasi NoMount standalone, Reflex CPU
+Governor, dan file driver Oplus/OnePlus tidak ada. Komentar atribusi upstream
+NoMount di dalam VoidZMount tetap dipertahankan. Kernel name tepat
 `6.12.58-android16-Voltaz-Stable-Low-4k`.
 
 ## Isi repo
 
 | Path | Fungsi |
 | --- | --- |
-| `.github/workflows/build.yml` | workflow_dispatch: sync stock ACK manifest common → source audit → KernelSU Next/VoidZMount → bazel → X6886 gates → artifact; optional separate release job |
-| `scripts/build.sh` | gunakan common stock dari manifest ACK → audit source → setup KernelSU Next → patch VM defaults → integrasi VoidZMount → compile → config/KMI gates → rename → WiFi + mitigations off |
+| `.github/workflows/build.yml` | workflow_dispatch: sync ACK dependencies → replace `common` with pinned source-fork commit → source audit → KernelSU Next → bazel → X6886 gates → artifact; optional separate release job |
+| `scripts/build.sh` | fetch source fork into synced `common` checkout → source audit → setup KernelSU Next → patch VM defaults → compile → config/KMI gates → rename → WiFi + mitigations off |
 | `scripts/check_config.sh` + `scripts/compare_configs.py` | periksa config di dalam Image terhadap baseline live dengan allowlist terbatas; perubahan config lain tetap menggagalkan build |
-| `scripts/audit-stock-source.sh` | tolak source yang memuat BORE/POC/Reflex atau driver/reference Oplus/OnePlus |
+| `scripts/audit-stock-source.sh` | memastikan BORE/POC, Reflex CPU Governor, Oplus/OnePlus driver files, dan NoMount standalone tidak ada; memastikan VoidZMount sudah terintegrasi di source |
 | `scripts/setup-kernelsu.sh` | setup KernelSU Next gaya Nyanmaru, linkage patch, Kbuild guard warning-only |
 | `scripts/patch_vm_defaults.py` | patch source default `dirty_background_ratio=5`, `dirty_ratio=15`, `compaction_proactiveness=0` + verifikasi nilainya di `Image`; unit test dijalankan di preflight |
 | `scripts/package.sh` | kompres kernel LZ4-legacy, rakit AnyKernel3 ZIP untuk OrangeFox, validasi, sha256 |
-| `scripts/integrate-voidzmount.sh` | salin `VoidZMount/src` ke `common/fs/voidzmount` + daftar di `fs/Makefile` & `fs/Kconfig` (setara `setup.sh --local`) |
-| `VoidZMount/src/` | source driver verbatim, pin commit `dab7642` (`voidzmount.c` sha256 `c40e3d01f9dee1d863119cdce7b527d378485e35902421c00b07caae214377c5`) |
+| Source fork `ditzabcd/android_kernel_common` | berisi common Mahiro yang sudah dibersihkan; source-preparation workflow hanya manual dan tidak membangun kernel |
 | `config/lightweight.fragment` | `CONFIG_VOIDZMOUNT=y` + delta disetujui: zram default LZ4 (`CONFIG_ZRAM_DEF_COMP_LZ4=y`, `"lz4"`), TCP default BBR (`CONFIG_DEFAULT_BBR=y`, `"bbr"`); sisanya digate `scripts/check_config.sh` vs `config/baseline-live.config` (config kernel live yang terbukti boot) |
 | `anykernel/anykernel.sh` | device script AnyKernel3: target `boot`, active slot auto, tanpa perubahan cmdline |
 
@@ -41,9 +44,9 @@ masuk dan diaudit sebelum compile. Kernel name tepat
   beda git-hash di vermagic (`atf_logger.ko` `g32fc8147b5dc` load di kernel
   `g59d87130986d`) karena `same_magic()` melewati token versi saat
   `CONFIG_MODVERSIONS=y`. Jadi tidak ada patch bypass `bad_version`.
-- VoidZMount masuk **built-in** (`=y`). Tanpa itu modul di `/data/adb` sudah
-  punya `voidzmount.ko`; built-in hanya menghilangkan ketergantungan itu.
-  Source tidak diubah sama sekali.
+- VoidZMount masuk **built-in** (`=y`) dan vendored di source fork (source
+  commit `dab7642911272ec64a9bfe4c5d18d3b250d5ff4c`); build workflow tidak lagi
+  menyuntikkan driver setelah checkout.
 
 Ekspektasi jujur: RAM turun puluhan MB (bukan ratusan; budget kernel kecil),
 boot sedikit lebih cepat, panas hampir tidak berubah (panas utama dari
@@ -72,9 +75,10 @@ name tidak memuat suffix `MitOff` atau `Thin`.
 
 Actions → `build-gki` → Run workflow. Pilih `Action` untuk artifact saja,
 `Pre-Release` untuk menerbitkan pre-release, atau `Release` untuk release
-normal. Default manifest:
-`common-android16-6.12-2025-12`, sublevel `58`, stock common source from manifest,
-`lto=thin` (default), `debug_info=none`,
+normal. Default manifest dependencies:
+`common-android16-6.12-2025-12`, sublevel `58`, source ref
+`e3ae765a159b9ec0debf392975865f46dd547779`, `lto=thin` (default),
+`debug_info=none`,
 `config/lightweight.fragment`. Hasil artifact:
 `Voltaz-Stable-Low-thin-root-r<run>-X6886-AnyKernel3.zip` (+ `.sha256`), berisi kernel
 `6.12.58-android16-Voltaz-Stable-Low-4k`; raw `Image`,
@@ -84,7 +88,7 @@ mencatat run dan attempt.
 
 Tweak yang dipertahankan dari pipeline kernel terbukti di HP: WiFi/hotspot
 (`protected_symbol_exports_count=0`), `cpu_mitigations=0` (MitOff), VoidZMount
-built-in, config stock selain delta eksplisit berikut.
+built-in, X6886 config baseline selain delta eksplisit berikut.
 Delta disetujui pengguna (20 Des): zram default LZ4, TCP default BBR,
 `dirty_background_ratio=5`, `dirty_ratio=15`, `compaction_proactiveness=0`.
 
@@ -93,7 +97,7 @@ Delta disetujui pengguna (20 Des): zram default LZ4, TCP default BBR,
 Recovery OrangeFox: install asset berakhiran `-AnyKernel3.zip` (target
 boot, active slot auto; kernel LZ4-legacy, cmdline tidak diubah). Format ini
 belum diuji di HP. OrangeFox has `magiskboot`; YARP compatibility remains
-unconfirmed. This stock-ACK/KernelSU-integrated ThinLTO build is also untested;
+unconfirmed. The Mahiro-source/KernelSU-integrated ThinLTO build is also untested;
 the existing r21 LTO-none kernel remains the known-good rollback.
 
 ## Referensi rollback (manual)

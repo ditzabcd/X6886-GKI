@@ -12,6 +12,18 @@ class StockSourceAuditTest(unittest.TestCase):
     def run_audit(self, files):
         with tempfile.TemporaryDirectory() as tmp:
             common = pathlib.Path(tmp) / "common"
+            baseline = {
+                "kernel/sched/Makefile": "obj-y += fair.o\n",
+                "drivers/cpufreq/Kconfig": "menu \"CPU Frequency scaling\"\nendmenu\n",
+                "drivers/Kconfig": "menu \"Device Drivers\"\nendmenu\n",
+                "fs/Makefile": "obj-$(CONFIG_VOIDZMOUNT) += voidzmount/\n",
+                "fs/Kconfig": 'source "fs/voidzmount/Kconfig"\n',
+                "fs/voidzmount/Kconfig": "config VOIDZMOUNT\n\ttristate \"VoidZMount\"\n",
+                "fs/voidzmount/Makefile": "obj-$(CONFIG_VOIDZMOUNT) += voidzmount.o\n",
+                "fs/voidzmount/voidzmount.c": "/* pinned driver source */\n",
+                "fs/voidzmount/voidzmount.h": "/* pinned driver header */\n",
+            }
+            files = {**baseline, **files}
             for relative, content in files.items():
                 target = common / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -46,6 +58,29 @@ class StockSourceAuditTest(unittest.TestCase):
         result = self.run_audit(
             {"kernel/sched/poc_selector.c": "/* POC selector */\n"}
         )
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_bore_reference_is_rejected(self):
+        result = self.run_audit(
+            {"kernel/sched/Makefile": "obj-y += bore.o\n"}
+        )
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_nomount_reference_is_rejected(self):
+        result = self.run_audit(
+            {"fs/Makefile": "obj-$(CONFIG_NOMOUNT) += nomount/\n"}
+        )
+        self.assertNotEqual(result.returncode, 0)
+
+    def test_missing_voidzmount_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            common = pathlib.Path(tmp) / "common"
+            (common / "kernel/sched").mkdir(parents=True)
+            (common / "drivers").mkdir(parents=True)
+            (common / "fs").mkdir(parents=True)
+            result = subprocess.run(
+                ["bash", str(AUDIT), tmp], capture_output=True, text=True
+            )
         self.assertNotEqual(result.returncode, 0)
 
 

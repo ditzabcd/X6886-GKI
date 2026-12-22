@@ -63,6 +63,12 @@ class CompareConfigsTest(unittest.TestCase):
         self.assertEqual(self.compare(baseline, built, "thin").returncode, 0)
         self.assertNotEqual(self.compare(baseline, built, "none").returncode, 0)
 
+    def test_bbr3_default_is_explicitly_replaced_by_bbr(self):
+        baseline = "CONFIG_DEFAULT_BBR3=y\n"
+        built = "# CONFIG_DEFAULT_BBR3 is not set\nCONFIG_DEFAULT_BBR=y\n"
+        result = self.compare(baseline, built)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

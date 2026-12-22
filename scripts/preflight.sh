@@ -90,6 +90,8 @@ grep -q '^CONFIG_ZRAM_DEF_COMP="lz4"$' "$WS/$FRAGMENT" \
   || fail "$FRAGMENT kehilangan CONFIG_ZRAM_DEF_COMP=\"lz4\""
 grep -q '^CONFIG_DEFAULT_BBR=y$' "$WS/$FRAGMENT" \
   || fail "$FRAGMENT kehilangan CONFIG_DEFAULT_BBR=y"
+grep -q '^# CONFIG_DEFAULT_BBR3 is not set$' "$WS/$FRAGMENT" \
+  || fail "$FRAGMENT harus menonaktifkan DEFAULT_BBR3 dari Mahiro gki_defconfig"
 grep -q '^# CONFIG_DEFAULT_CUBIC is not set$' "$WS/$FRAGMENT" \
   || fail "$FRAGMENT harus mematikan CONFIG_DEFAULT_CUBIC"
 grep -q '^CONFIG_DEFAULT_TCP_CONG="bbr"$' "$WS/$FRAGMENT" \

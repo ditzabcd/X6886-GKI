@@ -24,6 +24,8 @@ COMMON_ALLOW = (
     r"^# CONFIG_ZRAM_DEF_COMP(_LZ4|_LZORLE)? is not set$",
     r"^CONFIG_DEFAULT_(BBR|CUBIC)=" + CONFIG_VALUE + r"$",
     r"^# CONFIG_DEFAULT_(BBR|CUBIC) is not set$",
+    r"^CONFIG_DEFAULT_BBR3=y$",
+    r"^# CONFIG_DEFAULT_BBR3 is not set$",
     r"^CONFIG_DEFAULT_TCP_CONG=" + CONFIG_VALUE + r"$",
     r"^CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY=" + CONFIG_VALUE + r"$",
     r"^# CONFIG_ANDROID_BINDER_IPC_RUST_DUMMY is not set$",

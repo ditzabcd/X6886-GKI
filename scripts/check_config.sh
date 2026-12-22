@@ -64,6 +64,7 @@ grep -q '^CONFIG_ZRAM_DEF_COMP_LZ4=y$' "$NEW" || fail "zram default LZ4 tidak ak
 ! grep -q '^CONFIG_ZRAM_DEF_COMP_LZORLE=y$' "$NEW" || fail "zram default LZORLE masih aktif"
 grep -q '^CONFIG_ZRAM_DEF_COMP="lz4"$' "$NEW" || fail 'CONFIG_ZRAM_DEF_COMP bukan "lz4"'
 grep -q '^CONFIG_DEFAULT_BBR=y$' "$NEW" || fail "TCP default BBR tidak aktif"
+! grep -q '^CONFIG_DEFAULT_BBR3=y$' "$NEW" || fail "TCP default BBR3 masih aktif"
 ! grep -q '^CONFIG_DEFAULT_CUBIC=y$' "$NEW" || fail "TCP default CUBIC masih aktif"
 grep -q '^CONFIG_DEFAULT_TCP_CONG="bbr"$' "$NEW" || fail 'CONFIG_DEFAULT_TCP_CONG bukan "bbr"'
 grep -q '^CONFIG_KSU=y$' "$NEW" || fail "KernelSU Next CONFIG_KSU=y tidak aktif"

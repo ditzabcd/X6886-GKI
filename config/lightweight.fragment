@@ -49,7 +49,9 @@ CONFIG_ZRAM_DEF_COMP="lz4"
 
 # TCP BBR default (BBR sudah built-in di baseline, default sebelumnya cubic).
 # Vendor init menulis "bic" tapi CONFIG_TCP_CONG_BIC tidak ada -> write gagal,
-# jadi default kernel BBR yang berlaku.
+# jadi default kernel BBR yang berlaku. Mahiro gki_defconfig memilih BBR3;
+# nonaktifkan eksplisit karena default target X6886 adalah BBR (bukan BBR3).
+# CONFIG_DEFAULT_BBR3 is not set
 # CONFIG_DEFAULT_CUBIC is not set
 CONFIG_DEFAULT_BBR=y
 CONFIG_DEFAULT_TCP_CONG="bbr"

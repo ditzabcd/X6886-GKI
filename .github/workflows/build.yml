@@ -98,7 +98,9 @@ jobs:
             echo "| --- | --- |"
             echo "| ACK | \`$ACK_REF\` (6.12.58) |"
             echo "| common source | usermahiro/android_kernel_common @ ${SOURCE_REF} |"
-            echo "| build mode | r7 Normal, BORE removed, default Bazel LTO (see IKCONFIG) |"
+            echo "| build mode | r7 Normal, BORE removed, ThinLTO required in reference IKCONFIG |"
+            echo "| filesystem driver | VoidZMount built-in; NoMount not installed |"
+            echo "| defaults | LZ4, mitigations OFF; VM/swappiness unchanged, zram size controlled by XOS |"
             echo "| release mode | \`$RELEASE_TYPE\` |"
             echo "| preflight | ${PREFLIGHT_SEC:-?}s |"
             echo "| compile | ${COMPILE_SEC:-?}s |"
@@ -113,7 +115,7 @@ jobs:
               cat "$f"
               echo '```'
             done
-            for f in out/r7-reference.json out/compatibility.json; do
+            for f in out/r7-reference.json out/compatibility.json out/mitigations.json; do
               if [ -f "$f" ]; then
                 echo '```json'
                 cat "$f"
@@ -184,6 +186,6 @@ jobs:
           Kernel: 6.12.58-android16-Voltaz-Stable-Low
           ZIP: ${ZIP_NAME}
           SHA-256 ZIP: ${ZIP_SHA}
-          Mahiro r7 Normal alignment; source pinned immediately before BORE, POC/NoMount retained.
-          Actual LTO and ABI compatibility recorded in the Actions artifact. Boot not yet tested." \
+          Mahiro r7 Normal alignment; source pinned immediately before BORE, POC retained; NoMount replaced with VoidZMount.
+          ThinLTO checked against reference; LZ4, CPU mitigations OFF, VM defaults preserved. Boot not yet tested." \
             "${release_flags[@]}"

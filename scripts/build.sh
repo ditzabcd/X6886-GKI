@@ -39,18 +39,14 @@ fi
 
 # Download and inspect the exact user-confirmed Normal artifact on the runner.
 bash "$WS/scripts/reference-r7.sh"
+python3 "$WS/scripts/audit_r7.py" require-thin "$OUT/r7.config"
 bash "$WS/scripts/setup-kernelsu.sh" "$SRC"
-(
-  cd common
-  curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
-    https://raw.githubusercontent.com/maxsteeel/nomount/refs/heads/dev/kernel/setup.sh \
-    | bash -s dev
-)
-test -L common/fs/nomount
-git -C common/NoMount rev-parse HEAD > "$OUT/nomount-commit.txt"
+# Integrate the existing, pinned VoidZMount source verbatim. Never run NoMount setup.
+echo dab7642911272ec64a9bfe4c5d18d3b250d5ff4c > "$OUT/voidzmount-commit.txt"
 git -C KernelSU-Next rev-parse HEAD > "$OUT/kernelsu-commit.txt"
 git -C build/kernel rev-parse HEAD > "$OUT/kleaf-commit.txt"
 repo manifest -r > "$OUT/manifest.xml"
+python3 "$WS/scripts/audit_r7.py" source-defaults "$SRC" "$OUT"
 python3 "$WS/scripts/prepare_mahiro.py" "$SRC"
 
 # Match r7: source-level branding and clean SCM stamp, no post-link Image patch.
@@ -60,20 +56,20 @@ export GIT_COMMITTER_DATE="$(date -u -d "@$SOURCE_DATE_EPOCH" '+%Y-%m-%dT%H:%M:%
 export GIT_AUTHOR_DATE="$GIT_COMMITTER_DATE"
 sed -i '/stable_scmversion_cmd/s/-maybe-dirty//g' build/kernel/kleaf/impl/stamp.bzl
 git -C common add -A
-git -C common commit -qm 'X6886: Mahiro Normal without BORE' || git -C common diff --cached --quiet
+git -C common commit -qm 'X6886: Mahiro Normal without BORE, VoidZMount instead of NoMount' || git -C common diff --cached --quiet
 git -C common diff "$SOURCE_REF" -- > "$OUT/source-adaptations.patch"
 cp common/arch/arm64/configs/gki_defconfig "$OUT/gki_defconfig.effective"
 
-# r7 Bazel does NOT specify --lto=thin. Keep its default selection and record
-# actual IKCONFIG; do not substitute the legacy Make path's LTO=thin flag.
+# Latest user requirement: ThinLTO, but only after the exact r7 Image confirms it.
 touch "$WS/wild_gki.fragment"
 if ! tools/bazel build --config=fast --config=stamp --kconfig_check=none \
-    --disk_cache="$HOME/.cache/bazel" //common:kernel_aarch64/Image 2>&1 | tee "$OUT/bazel.log"; then
+    --lto=thin --disk_cache="$HOME/.cache/bazel" //common:kernel_aarch64/Image 2>&1 | tee "$OUT/bazel.log"; then
   tools/bazel build --config=fast --config=stamp \
-    --disk_cache="$HOME/.cache/bazel" //common:kernel_aarch64/Image 2>&1 | tee -a "$OUT/bazel.log"
+    --lto=thin --disk_cache="$HOME/.cache/bazel" //common:kernel_aarch64/Image 2>&1 | tee -a "$OUT/bazel.log"
 fi
 cp bazel-bin/common/kernel_aarch64/Image "$OUT/Image"
 cp bazel-bin/common/kernel_aarch64/System.map "$OUT/System.map"
+python3 "$WS/scripts/audit_r7.py" verify-mitigations "$OUT/Image" "$OUT/System.map" "$OUT"
 python3 "$WS/scripts/audit_r7.py" compare "$OUT/r7.config" "$OUT/Image" "$OUT"
 (cd "$OUT" && sha256sum Image > Image.sha256)
 echo "IMG_SIZE=$(stat -c%s "$OUT/Image")" >> "$GITHUB_ENV"

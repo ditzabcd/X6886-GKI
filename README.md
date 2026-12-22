@@ -1,8 +1,9 @@
-# Voltaz-Stable-Low — Mahiro r7 Normal, without BORE
+# Voltaz-Stable-Low — Mahiro r7 Normal, no BORE, VoidZMount
 
 Manual GitHub Actions build for Infinix X6886, Android 16 / 6.12.58.
-The user's latest direction is **follow Mahiro r7; remove only BORE**. This
-supersedes the former ACK/r21 config baseline and BORE+POC removal experiment.
+The user's latest direction is **follow Mahiro r7, remove BORE, and replace
+NoMount with VoidZMount**. POC and the other Mahiro settings stay unchanged.
+This supersedes the former ACK/r21 baseline and NoMount-retaining pipeline.
 No local builds/downloads, automatic device operations, or scheduled workflows.
 
 ## Reference and intentional differences
@@ -17,9 +18,14 @@ No local builds/downloads, automatic device operations, or scheduled workflows.
   TCP/VM defaults and other features are retained. The older `x6886-clean`
   branch is not used or modified.
 - Same ACK dependency manifest `common-android16-6.12-2025-12`, KernelSU Next
-  **dev** setup from workspace root, NoMount **dev**, r7 linkage fix, protected
+  **dev** setup from workspace root, r7 linkage fix, protected
   symbol export policy handling, source-level branding, and Bazel build path.
-  NoMount replaces the former VoidZMount adaptation in this experimental path.
+- VoidZMount replaces NoMount: integrate `VoidZMount/src` verbatim from pin
+  `dab7642911272ec64a9bfe4c5d18d3b250d5ff4c`, verify all four file hashes,
+  wire `fs/voidzmount`, and require `CONFIG_VOIDZMOUNT=y`. No NoMount setup is
+  run; stale standalone source/wiring is rejected and its config request removed.
+  Existing NoMount attribution/protocol names inside VoidZMount are retained,
+  not mistaken for a second driver or rewritten as a cosmetic rename.
 - **No forced ThinLTO flag.** r7's legacy Make path specifies `LTO=thin`, but
   its Bazel path does not. The pipeline follows the Bazel path exactly here;
   actual LTO/Rust/CRC/CFI settings are extracted from both Images, not assumed.
@@ -33,7 +39,7 @@ No local builds/downloads, automatic device operations, or scheduled workflows.
 The exact source revision and moving dependencies used by the original r7
 binary are not fully recorded upstream. Therefore this is an evidence-based
 alignment, **not a claim of identical binaries or guaranteed boot**. KSU,
-NoMount, AnyKernel3 and Kleaf SHAs plus the resolved manifest are saved in each
+VoidZMount, AnyKernel3 and Kleaf SHAs plus the resolved manifest are saved in each
 artifact. The source pin intentionally removes BORE; it does not claim that r7
 itself was built from today's upstream HEAD.
 
@@ -48,7 +54,9 @@ silently override the r7 configuration.
 3. Download exact 38,837,346-byte r7 ZIP **on the runner only** and verify
    SHA-256 `c7967bfb4c25e9781fff9c4e9834ff42e6f635610cbb919d715bccee7988d94e`.
 4. Match r7 setup/build; extract built IKCONFIG. ABI-critical differences in
-   LTO, Rust/binder/ashmem, CRC, CFI, page size and core features fail packaging.
+    LTO, Rust/binder/ashmem, CRC, CFI, page size and core features fail packaging.
+    The intentional NoMount→VoidZMount delta is separately recorded: NoMount
+    must be off/absent and VoidZMount must be built-in, not a module.
    All other config deltas remain visible in `compatibility.json` for review.
 5. Package Normal-only ZIP; CRC test and byte-for-byte Image check. Save
    `.config` files, provenance, source adaptation diff, logs, and checksums.

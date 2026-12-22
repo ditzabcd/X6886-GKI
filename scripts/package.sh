@@ -13,7 +13,7 @@ git -C "$AK3" rev-parse HEAD > "$OUT/anykernel-commit.txt"
 # The only installer customization is restricting this experimental ZIP to X6886.
 python3 "$WS/scripts/prepare_mahiro.py" --installer "$AK3/anykernel.sh"
 cp "$OUT/Image" "$AK3/Image"
-ZIP_NAME="Voltaz-Stable-Low-Mahiro-Normal-NoBORE-r${GITHUB_RUN_NUMBER:?}-X6886.zip"
+ZIP_NAME="Voltaz-Stable-Low-Mahiro-Normal-NoBORE-VoidZMount-r${GITHUB_RUN_NUMBER:?}-X6886.zip"
 test ! -e "$OUT/$ZIP_NAME"
 (cd "$AK3" && zip -r9q "$OUT/$ZIP_NAME" . -x '.git/*')
 unzip -tq "$OUT/$ZIP_NAME"
